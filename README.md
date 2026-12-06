@@ -11,7 +11,7 @@
 >
 >   See for a full list: [changes.md](changes.md)
 >   I have incorporated gregaiello's custom workout sessions where you can build,
->   save and run custom intervals that change bot the speed and incline automatically
+>   save and run custom intervals that change both the speed and incline automatically
 >   for you.
 >   Thes are the changes 1h8fulkat added to keranm's original app:
 >   
