@@ -3,7 +3,7 @@
 #   ./run.sh            build + install + launch + follow logcat
 #   ./run.sh build      build only
 #   ./run.sh release    force a release build
-#   ./run.sh debug      force a debug build
+#   ./run.sh debug      force a debug build 
 #
 # Which one you get by default depends on whether you have set up a signing
 # key. A debug build is `debuggable`, which lets anything else on the console
