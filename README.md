@@ -6,9 +6,15 @@
 
 > ### 🍴 This is a fork
 >
-> Forked from [keranm/strideApp](https://github.com/keranm/strideApp) and
-> adapted for an older machine. What is different here:
+> Forked from [keranm/strideApp](https://github.com/keranm/strideApp), (https://github.com/1h8fulkat/strideApp), (https://github.com/gregaiello/strideApp) and
+> adapted for Android 7.0 and 7.1.2, WebView 83. Also for a screen resolution of 1920x1080. What is different here:
 >
+>   See for a full list: [changes.md](changes.md)
+>   I have incorporated gregaiello's custom workout sessions where you can build,
+>   save and run custom intervals that change bot the speed and incline automatically
+>   for you.
+>   Thes are the changes 1h8fulkat added to keranm's original app:
+>   
 > * **`minSdk` 24 instead of 28**, because this console runs Android 7.0, and
 >   `HomeAlias` enabled so STRIDE is the launcher.
 > * **STOP is now COOL DOWN.** It eases the belt to the cool-down pace and
@@ -53,7 +59,13 @@
 >   workout" turns off happens when the warm-up *ends*, and one ended at STOP
 >   never reached it. On a route those metres were route already walked. Pulling
 >   the safety key holds the warm-up the same way.
-> * **The console fetches its own routes.** At start-up it asks Home Assistant
+> * **The console fetches its own routes.** Home Assistant is not needed fo fetching
+>   routes. Any web server will work fine if you simply have an index.json listing
+>   the routes you want to add. The same web server path should contain the GPX
+>   files listed in the json. Routes are cached on the treadmill so if the web server
+>   cannot be reached nothing will happen to the already loaded routes. To delete a
+>   route from the treadmill simply remove it from index.json and sync.
+>   At start-up it asks Home Assistant
 >   which `.gpx` files are in `www/treadmill/routes/`, fetches them over
 >   `/local/` and converts them on the console — so adding a route is putting a
 >   file in a folder, and no script has to be run on a third machine. It used to
@@ -64,7 +76,7 @@
 >   port of `stride_gpx.py`'s, held to the original's own output on three real
 >   routes by `tools/docker-build.sh test`.
 > * **[docs/DOCKER.md](docs/DOCKER.md)** — build and deploy with nothing
->   installed but Docker.
+>   installed but Docker. Docker is untested in this fork.
 
 > ### 🚧 Early days and factory reset has saved me more than once
 >

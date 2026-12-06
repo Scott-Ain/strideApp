@@ -31,6 +31,8 @@
 - If you don't press any map button, after **30 seconds** the map switches to **following** and the follow loop begins.
 - Pressing either map button cancels this for the rest of that walk.
 - Going back to **WHOLE ROUTE** from following never starts the timer again.
+- The **following** loop operates as 90 seconds at zoom 17 on a satalite view then 30 seconds at zoom 16 on your selected basemap view, repeating continually. My fovorite basemap is from https://www.tracestrack.com. Sign up for a free API key and enter your custom map URL in settings: https://tile.tracestrack.com/topo_en/{z}/{x}/{y}.webp?key=YourKey
+- ESRI's WorldImagery is used for the satalite imagery, make sure you read and comply with their license and terms and conditions.
 
 ## Screen resolution
 
