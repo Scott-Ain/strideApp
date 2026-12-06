@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=1280,height=800,initial-scale=1">
+<script src="stride-res.js" data-design="1280"></script>
 <title>STRIDE · Cluster</title>
 <style>
 /* ---------------------------------------------------------------------------
@@ -152,6 +153,9 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
 .shapes .bay{flex:1;height:280px;margin-right:16px;border-radius:10px}
 .shapes .bay:last-child{margin-right:0}
 .row2 .bay.gone{display:none}
+/* With routes on offer there are four bays, so the row takes the width the
+   shapes row already has. */
+.row2.four{left:70px;width:1140px}
 /* A route carries its own length, so the duration row goes. Four bays either
    way — routes replace the shapes rather than joining them. */
 .routes .mins,
@@ -208,6 +212,13 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
         border-radius:24px;background:var(--bay);border:1px solid var(--line)}
 .centre .k{position:absolute;left:0;top:22px;width:480px;text-align:center;
            font-size:13px;letter-spacing:.3em;color:var(--dim)}
+/* NEXT, during a session only: skips to the plan's next step. Top-right of
+   the centre bay, clear of both dials, so it covers no reading. */
+.centre .next{position:absolute;right:12px;top:10px;width:96px;height:48px;display:none;
+              background:#1b2023;border:1px solid #2c3337;border-radius:6px;
+              text-align:center;font-size:14px;letter-spacing:.2em;color:var(--soft)}
+.centre .next.on{display:block}
+.centre .next.down{background:#0f1214}
 .hero{display:none}
 .hero.on{display:block}
 
@@ -447,6 +458,9 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
       <button class="bay pick" id="pickGuided">
         <span class="nm">GUIDED</span>
         <span class="sub">Incline follows a profile. Speed stays yours.</span></button>
+      <button class="bay" id="pickSession">
+        <span class="nm">SESSION</span>
+        <span class="sub">Intervals or progression. The plan drives the belt.</span></button>
       <button class="bay gone" id="pickRoutes">
         <span class="nm">ROUTES</span>
         <span class="sub">Ground you have walked, replayed by distance.</span></button>
@@ -496,6 +510,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
 
   <div class="centre">
     <div class="k" id="centreLabel">&mdash;</div>
+    <button class="next" id="btnNext">NEXT &rsaquo;</button>
 
     <div class="hero" id="heroLaps">
       <svg viewBox="0 0 480 240">
@@ -620,6 +635,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
 
 <script src="stride-core.js"></script>
 <script src="stride-settings.js"></script>
+<script src="stride-session.js"></script>
 <script>
 const standalone = STRIDE.stub();
 
@@ -775,13 +791,27 @@ function renderPlan() {
 /* Offered only when there is something behind it. */
 function refreshControl() {
   $('pickRoutes').classList.toggle('gone', flow.routes().length === 0);
+  document.querySelector('.row2').classList.toggle('four', flow.routes().length > 0);
+}
+
+/* A press during a session is shown as an offset from the plan: " +0.5 %". */
+/* The same, for speed, in whichever unit the console is set to. */
+function offsetSpeed(v){
+  if (!v || Math.abs(v) < 0.05) return '';
+  return ' ' + (v > 0 ? '+' : '−') + STRIDE.spd(Math.abs(v)) + ' ' + STRIDE.spdUnit();
+}
+function offsetText(v, unit) {
+  if (!v || Math.abs(v) < 0.05) return '';
+  return ' ' + (v > 0 ? '+' : '−') + Math.abs(v).toFixed(1) + (unit || '');
 }
 
 renderPlan();
 
 tap($('pickCasual'), () => flow.setControl('casual'));
 tap($('pickGuided'), () => { flow.setControl('guided'); renderPlan(); });
+tap($('pickSession'), () => flow.setControl('session'));
 tap($('pickRoutes'), () => { flow.setControl('routes'); renderPlan(); });
+tap($('btnNext'),    () => Stride.nextStep());
 tap($('btnBack'),    () => flow.back());
 /* Tapping the suggestion takes it. Accepting the coach's number used to
    mean holding + until you reached it. */
@@ -916,6 +946,7 @@ function showScreen(id){
 }
 
 window.render = function(raw){
+  STRIDE.stepWarning(raw);   // ten seconds before a session step changes
   const s = STRIDE.adapt(raw);
   const screen = STRIDE.screenFor(s);
 
@@ -941,14 +972,18 @@ window.render = function(raw){
   showScreen('scLive');
   shownPhase = s.phase;
   const guided = s.control === 'guided';
+  const session = s.plan.kind === 'session';
   const timed  = s.phase === 'warmup' || s.phase === 'cooldown';
+  $('btnNext').classList.toggle('on', session && s.phase === 'active');
 
   $('modeWord').textContent =
       s.phase === 'warmup'   ? 'WARMING UP'
     : s.phase === 'cooldown' ? 'COOLING DOWN'
     : s.phase === 'paused'   ? 'HELD'
     : 'WORKING OUT';
-  $('topLine').textContent = guided
+  $('topLine').textContent = session
+    ? (planName + (s.segment.name ? ' · ' + s.segment.name : '')).toUpperCase()
+    : guided
     ? (planName + ' · ' + (s.plan.loops
         ? 'OPEN · LAP ' + s.plan.lap
         : planMinutes + ' MIN')).toUpperCase()
@@ -963,15 +998,27 @@ window.render = function(raw){
     dash(s.belt.speed / SPEED_FULL));
 
   $('inclineNote').textContent = !guided ? 'MANUAL'
+                               : session ? 'PLAN' + offsetText(s.targets.gradeOffset, ' %')
                                : s.targets.inclineAuto ? 'PROFILE' : 'MANUAL OVERRIDE';
 
   /* The suggestion is a bezel tick and a caption, not a needle. Nothing on the
      console may act on it — the pace belongs to whoever is on the belt. */
+  if (session) {
+    /* A session drives the belt, so the tick and caption state the speed it
+       is holding (with any nudge, in the console's speed unit). There is nothing to tap. */
+    const holding = s.targets.pace > 0 && !timed;
+    suggestKph = 0;
+    $('suggest').textContent = holding
+      ? 'PLAN ' + STRIDE.spd(s.targets.pace) + offsetSpeed(s.targets.speedOffset).toUpperCase() : '';
+    $('spdTick').setAttribute('stroke-dasharray',
+      holding ? tick(s.targets.pace / SPEED_FULL) : '0 1000');
+  } else {
   const suggesting = guided && s.targets.suggest > 0 && !timed;
   suggestKph = suggesting ? s.targets.suggest : 0;
   $('suggest').textContent = suggesting ? 'TGT ' + STRIDE.spd(s.targets.suggest) : '';
   $('spdTick').setAttribute('stroke-dasharray',
     suggesting ? tick(s.targets.suggest / SPEED_FULL) : '0 1000');
+  }
 
   $('elapsed').textContent = mmss(s.session.elapsed);
   $('dist').textContent    = STRIDE.dist(s.session.distance);

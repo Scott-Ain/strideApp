@@ -1,0 +1,96 @@
+=== date ===
+Sun Dec  6 01:16:19 PM MST 2026
+=== owners ===
+usage: dpm [subcommand] [options]
+usage: dpm set-active-admin [ --user <USER_ID> | current ] <COMPONENT>
+usage: dpm set-device-owner [ --user <USER_ID> | current *EXPERIMENTAL* ] [ --name <NAME> ] <COMPONENT>
+usage: dpm set-profile-owner [ --user <USER_ID> | current ] [ --name <NAME> ] <COMPONENT>
+usage: dpm remove-active-admin [ --user <USER_ID> | current ] [ --name <NAME> ] <COMPONENT>
+
+dpm set-active-admin: Sets the given component as active admin for an existing user.
+
+dpm set-device-owner: Sets the given component as active admin, and its package as device owner.
+
+dpm set-profile-owner: Sets the given component as active admin and profile owner for an existing user.
+
+dpm remove-active-admin: Disables an active admin, the admin must have declared android:testOnly in the application in its manifest. This will also remove device and profile owners
+
+
+Error: unknown command 'list-owners'
+=== adb props ===
+[init.svc.adbd]: [running]
+[persist.sys.usb.config]: [mtp,adb]
+[ro.adb.secure]: [1]
+[service.adb.tcp.port]: [5555]
+[sys.usb.config]: [mtp,adb]
+[sys.usb.state]: [mtp,adb]
+=== selinux ===
+Permissive
+=== android ===
+7.0
+=== ifit packages ===
+package:com.ifit.arda
+package:com.ifit.eru
+package:com.ifit.launcher
+package:com.ifit.standalone
+=== eru state ===
+Activity Resolver Table:
+  Non-Data Actions:
+      com.ifit.eru.UPDATE:
+        6ee5ec4 com.ifit.eru/.activity.UpdateActivity filter 8a83368
+          Action: "com.ifit.eru.UPDATE"
+          Category: "android.intent.category.DEFAULT"
+          AutoVerify=false
+      android.intent.action.MAIN:
+        3f641ad com.ifit.eru/.activity.MainActivity filter 4276c05
+          Action: "android.intent.action.MAIN"
+          Category: "android.intent.category.LAUNCHER"
+          AutoVerify=false
+      com.ifit.eru.PRIVILEGED_DIALOG:
+        aadce2 com.ifit.eru/.activity.PrivilegedModeActivity filter 890b45a
+          Action: "com.ifit.eru.PRIVILEGED_DIALOG"
+          Category: "android.intent.category.DEFAULT"
+          AutoVerify=false
+      com.ifit.eru.FORCE_FLASH:
+        d91873 com.ifit.eru/.activity.RecoveryActivity filter 42c668b
+          Action: "com.ifit.eru.FORCE_FLASH"
+          Category: "android.intent.category.DEFAULT"
+          AutoVerify=false
+      com.ifit.eru.STORAGE_DIALOG:
+        dd4a330 com.ifit.eru/.activity.StorageFailureActivity filter 9b7c381
+          Action: "com.ifit.eru.STORAGE_DIALOG"
+          Category: "android.intent.category.DEFAULT"
+          AutoVerify=false
+
+Receiver Resolver Table:
+  Schemes:
+      package:
+        4624ba9 com.ifit.eru/.receivers.PackageReplacedReceiver filter 43d7920
+          Action: "android.intent.action.PACKAGE_ADDED"
+          Action: "android.intent.action.PACKAGE_REPLACED"
+          Scheme: "package"
+          AutoVerify=false
+
+  Non-Data Actions:
+      android.hardware.usb.action.USB_DEVICE_ATTACHED:
+        e9de52e com.ifit.eru/.receivers.UsbDeviceAttachedReceiver filter 2541597
+          Action: "android.hardware.usb.action.USB_DEVICE_ATTACHED"
+          AutoVerify=false
+      android.intent.action.BATTERY_OKAY:
+        4a2c8cf com.ifit.eru/androidx.work.impl.background.systemalarm.ConstraintProxy$BatteryNotLowProxy filter 5c2b77
+          Action: "android.intent.action.BATTERY_OKAY"
+          Action: "android.intent.action.BATTERY_LOW"
+          AutoVerify=false
+      android.intent.action.ACTION_POWER_DISCONNECTED:
+        198c25c com.ifit.eru/androidx.work.impl.background.systemalarm.ConstraintProxy$BatteryChargingProxy filter 7ba0976
+          Action: "android.intent.action.ACTION_POWER_CONNECTED"
+          Action: "android.intent.action.ACTION_POWER_DISCONNECTED"
+          AutoVerify=false
+      com.ifit.eru.UPDATE_ENVIRONMENT:
+        86af965 com.ifit.eru/.receivers.UpdateEnvironmentReceiver filter c026d69
+          Action: "com.ifit.eru.UPDATE_ENVIRONMENT"
+          AutoVerify=false
+      com.ifit.eru.PREVIEW_UPDATES:
+        6a7263a com.ifit.eru/.receivers.PreviewUpdatesReceiver filter e9265dd
+          Action: "com.ifit.eru.PREVIEW_UPDATES"
+          AutoVerify=false

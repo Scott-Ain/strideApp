@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=1280,height=800,initial-scale=1">
+<script src="stride-res.js" data-design="1280"></script>
 <title>STRIDE · Pacer</title>
 <style>
 /* ---------------------------------------------------------------------------
@@ -100,6 +101,12 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
 /* The third card only when there is a route behind it. (940-64)/3 = 292px, so
    the wording stays short — "My routes", not a sentence. */
 .row2 .slab.gone{display:none}
+/* Four slabs, once routes are on offer as well as a session. */
+.row2.four{left:50px;width:1180px}
+.row2.four .slab{margin-right:20px}
+.row2.four .slab:last-child{margin-right:0}
+.row2.four .nm{font-size:40px}
+.row2.four .bl{left:24px;width:calc(100% - 48px)}
 /* No duration when a route is chosen: a route has its own length. The lanes
    move up into the space it leaves. Four lanes end at 662px, clear of the
    BACK/BEGIN pills at 690 — five would end at 762 and sit under them, which is
@@ -199,6 +206,13 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
               padding:0 22px;background:var(--control);border-radius:24px;
               font-size:18px;font-weight:700;color:var(--accent)}
 #midPlan .sug.off{visibility:hidden}
+/* NEXT, during a session only: skips to the plan's next step. It takes the
+   empty band between the lane and the readouts, so it covers neither. */
+.next{position:absolute;left:560px;top:468px;width:160px;height:64px;display:none;
+      background:var(--control);border-radius:32px;text-align:center;padding:0;
+      font-size:15px;font-weight:800;letter-spacing:.18em;color:#b6a9cd}
+.next.on{display:block}
+.next.down{background:#3d3159}
 #midWarm .k{font-size:15px;font-weight:800;letter-spacing:.2em;color:var(--dim)}
 #midWarm .n{margin-top:10px;font-size:32px;font-weight:800}
 #midWarm .m{margin-top:10px;font-size:16px;font-weight:700;color:var(--dim)}
@@ -408,6 +422,8 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
         <span class="nm">Free</span><span class="bl">Flat lane, your pace. Laps stack up as you go.</span></button>
       <button class="slab pick" id="pickGuided">
         <span class="nm">Route</span><span class="bl">Hills in the lane ahead, and a coach in your ear.</span></button>
+      <button class="slab" id="pickSession">
+        <span class="nm">Session</span><span class="bl">Intervals or a progression. The plan sets the speed too.</span></button>
       <button class="slab gone" id="pickRoutes">
         <span class="nm">My routes</span><span class="bl">A walk you have already done, hills and all.</span></button>
     </div>
@@ -445,6 +461,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
     <div class="m" id="segMeta">&mdash;</div>
     <div class="sug off" id="suggest">&mdash;</div>
   </div>
+  <button class="next" id="btnNext">NEXT &rsaquo;</button>
   <div class="mid" id="midWarm">
     <div class="k">UP FIRST</div>
     <div class="n" id="warmNext">&mdash;</div>
@@ -596,6 +613,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
 
 <script src="stride-core.js"></script>
 <script src="stride-settings.js"></script>
+<script src="stride-session.js"></script>
 <script>
 const standalone = STRIDE.stub();
 
@@ -777,15 +795,29 @@ function renderPlan() {
    attached, and settings is where that explanation belongs. */
 function refreshControl() {
   $('pickRoutes').classList.toggle('gone', flow.routes().length === 0);
+  document.querySelector('.row2').classList.toggle('four', flow.routes().length > 0);
   $('controlAsk').textContent =
-    flow.routes().length ? 'Free, shaped, or one of yours?' : 'Free run, or a route?';
+    flow.routes().length ? 'Free, shaped, a session, or yours?' : 'Free, a route, or a session?';
+}
+
+/* A press during a session is shown as an offset from the plan. */
+/* The same, for speed, in whichever unit the console is set to. */
+function offsetSpeed(v){
+  if (!v || Math.abs(v) < 0.05) return '';
+  return ' ' + (v > 0 ? '+' : '−') + STRIDE.spd(Math.abs(v)) + ' ' + STRIDE.spdUnit();
+}
+function offsetText(v, unit){
+  if (!v || Math.abs(v) < 0.05) return '';
+  return ' ' + (v > 0 ? '+' : '−') + Math.abs(v).toFixed(1) + (unit || '');
 }
 
 renderPlan();
 
 tap($('pickCasual'), () => flow.setControl('casual'));
 tap($('pickGuided'), () => { flow.setControl('guided'); renderPlan(); });
+tap($('pickSession'), () => flow.setControl('session'));
 tap($('pickRoutes'), () => { flow.setControl('routes'); renderPlan(); });
+tap($('btnNext'),    () => Stride.nextStep());
 tap($('btnBack'),    () => flow.back());
 /* Tapping the suggestion takes it. It was read-only, so accepting the
    coach's number meant holding + until you got there. */
@@ -919,6 +951,7 @@ function showScreen(id){
 }
 
 window.render = function(raw){
+  STRIDE.stepWarning(raw);   // ten seconds before a session step changes
   const s = STRIDE.adapt(raw);
   const screen = STRIDE.screenFor(s);
 
@@ -944,7 +977,9 @@ window.render = function(raw){
   showScreen('scLive');
   shownPhase = s.phase;
   const guided = s.control === 'guided';
+  const session = s.plan.kind === 'session';
   const timed  = s.phase === 'warmup' || s.phase === 'cooldown';
+  $('btnNext').classList.toggle('on', session && s.phase === 'active');
 
   $('tagLeft').textContent = (s.profile || '').toUpperCase() + ' · ' + clockNow();
   $('tagRight').textContent = 'FAN ' + STRIDE.fanLabel(s.fan) +
@@ -958,6 +993,7 @@ window.render = function(raw){
   $('speed').textContent   = STRIDE.spd(s.belt.speed);
   $('incline').textContent = s.belt.incline.toFixed(1);
   $('inclineNote').textContent = !guided ? 'yours'
+                               : session ? 'plan' + offsetText(s.targets.gradeOffset, ' %')
                                : s.targets.inclineAuto ? 'auto' : 'yours for now';
 
   $('elapsed').textContent = mmss(s.session.elapsed);
@@ -979,12 +1015,24 @@ window.render = function(raw){
     $('segName').textContent = s.segment.name;
     $('segMeta').textContent = ((s.plan.loops ? 'lap ' + s.plan.lap + ' · ' : '') +
       planName + ' · ' + s.segment.index + ' of ' + s.segment.count + ' · ' +
-      s.segment.leftLabel + ' left').toUpperCase();
+      s.segment.leftLabel + ' left' +
+      // A session names the next step's speed too: the plan will change it.
+      (session && s.segment.nextSpeed > 0
+        ? ' · next ' + STRIDE.spd(s.segment.nextSpeed) + ' ' + STRIDE.spdUnit() : '')).toUpperCase();
+    if (session) {
+      /* The plan drives the belt, so the chip states what it holds; no tap. */
+      const holding = s.targets.pace > 0;
+      $('suggest').classList.toggle('off', !holding);
+      suggestKph = 0;
+      if (holding) $('suggest').textContent = 'plan ' + STRIDE.spd(s.targets.pace) + ' ' +
+        STRIDE.spdUnit() + offsetSpeed(s.targets.speedOffset);
+    } else {
     const suggesting = s.targets.suggest > 0;
     $('suggest').classList.toggle('off', !suggesting);
     suggestKph = suggesting ? s.targets.suggest : 0;
     if (suggesting) $('suggest').textContent =
       'try ' + STRIDE.spd(s.targets.suggest) + ' ' + STRIDE.spdUnit();
+    }
   }
   if (guided && timed){
     /* A preview. Not "2 of 9, 1:36 left" — the plan has not started, so it has

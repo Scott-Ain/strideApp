@@ -41,6 +41,22 @@ object Gpx {
     private const val MIN_SEGMENT = 120.0
     private const val STEP = 0.5
 
+    /**
+     * The deck setting that feels like flat ground outdoors. A belt at 0% is
+     * easier than the pavement it is standing in for, so 1% on the deck is
+     * "flat", anything above it is climbing, and anything below it is descent.
+     * Every grade this file hands to the deck is therefore the outdoor grade
+     * plus this, and every grade it reads back (climb) is the deck grade minus
+     * it.
+     *
+     * A whole multiple of [STEP] (two of them), which matters: the outdoor
+     * grade is quantised first and shifted after, and because the shift is an
+     * even number of steps the half-to-even tie-breaking lands exactly where it
+     * did before. Shifting first would be the same thing on paper and a
+     * floating-point coin toss in practice.
+     */
+    private const val TREADMILL_FLAT = 1.0
+
     /** What the map needs, which is not what the deck needs. */
     private const val TRACK_TOLERANCE = 4.0
     private const val TRACK_MAX = 1200
@@ -221,6 +237,10 @@ object Gpx {
      * The profile as stretches of held gradient, and the metres of drop the
      * deck cannot give you.
      *
+     * Grades come out on the deck's scale, not the ground's: [TREADMILL_FLAT]
+     * (1%) is flat, above it is climbing, below it is descending down to
+     * [floor] (-3% on this deck). [floor] and [ceiling] are deck values.
+     *
      * That second number is measured *before* the clamp so the caller can say
      * so, rather than quietly delivering a gentler walk than the one recorded.
      */
@@ -240,7 +260,12 @@ object Gpx {
             // quantise to 0.5 with a half-up rounding — a whole step of
             // gradient, on ground that is a tie by definition. Ties are not
             // hypothetical at a 0.5% quantum.
-            var held = halfEven(grade / STEP) * STEP
+            //
+            // Quantise the *outdoor* grade, then move it onto the deck's scale:
+            // flat ground (0%) becomes 1%, a 4% descent becomes -3%, a 2%
+            // climb becomes 3%. Only then is it clamped, so floor and ceiling
+            // are deck settings, as the board reports them.
+            var held = halfEven(grade / STEP) * STEP + TREADMILL_FLAT
             if (held < floor) {
                 lost += (floor - held) / 100 * span
                 held = floor
@@ -479,7 +504,12 @@ object Gpx {
 
         val (segs, flattened) = segments(walk, floor, ceiling)
         var climb = 0.0
-        for (s in segs) if (s.grade > 0) climb += (s.endM - s.startM) * s.grade / 100
+        // Segment grades are deck grades now. Only what is above the
+        // flat-equivalent is real ascent: a stretch held at 1% is flat ground.
+        for (s in segs) {
+            val outdoor = s.grade - TREADMILL_FLAT
+            if (outdoor > 0) climb += (s.endM - s.startM) * outdoor / 100
+        }
         val tk = mapTrack(walk)
         val elev = elevSamples(walk)
 

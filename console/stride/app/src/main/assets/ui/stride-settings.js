@@ -1135,6 +1135,22 @@
       'The console is a screen in a room, on all day. These are about living with it ' +
       'rather than walking on it.');
 
+    /* Which of the two console screens the pages are laid out for. Auto uses
+       what the console measured at start-up, which is right unless a screen is
+       being driven at something other than its own size. Changing it reloads
+       the page — a different layout is a different page — so there is nothing
+       to redraw here afterwards. */
+    var gr = group('Screen resolution');
+    var detected = S.resolution_detected || '';
+    gr.appendChild(row('Layout',
+      'Every screen is laid out for one of two console displays. Auto uses what ' +
+      'this console measured' +
+      (detected ? ' (' + detected.replace('x', ' \u00d7 ') + ')' : '') +
+      '. The screens reload when this changes.',
+      segment('resolution', [['auto', 'Auto'], ['1280x800', '1280 \u00d7 800'],
+                             ['1920x1080', '1920 \u00d7 1080']], S.resolution || 'auto')));
+    sc.appendChild(gr);
+
     /* Units live here rather than under Treadmill, where they sat until
        somebody asked on Reddit for an MPH setting that had existed for
        months. It is a question about what the screen says, and this is the
@@ -1264,7 +1280,9 @@
        ['Topo', 'https://tile.opentopomap.org/{z}/{x}/{y}.png',
         '\u00a9 OpenStreetMap, SRTM | \u00a9 OpenTopoMap (CC-BY-SA)'],
        ['Cycle', 'https://a.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png',
-        '\u00a9 OpenStreetMap contributors | CyclOSM']
+        '\u00a9 OpenStreetMap contributors | CyclOSM'],
+       ['Sat', 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        'Tiles \u00a9 Esri']
       ].forEach(function (o) {
         var on = (S.map_tile_url || '') === o[1];
         presets.appendChild(press(el('button', 'sx-pill' + (on ? ' sx-go' : ''), o[0]),
@@ -1281,8 +1299,8 @@
       });
       gv.appendChild(row('Basemap',
         'Topo draws contours and footpaths, which read better behind a route ' +
-        'than the standard style does. All three are volunteer-run servers ' +
-        'with their own terms; this console fetches slowly, caches what it ' +
+        'than the standard style does. Sat is Esri World Imagery; the others are ' +
+        'volunteer-run servers. Each has its own terms; this console fetches slowly, caches what it ' +
         'draws and never pre-fetches ground you have not walked. Each one ' +
         'brings its own credit line for the corner of the map.', presets));
 

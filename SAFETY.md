@@ -78,6 +78,32 @@ sometimes it does not.
 
 ---
 
+## Sessions move the belt on their own
+
+A structured session (intervals or a progression) is the one plan that drives
+the belt speed rather than suggesting it. So that it never surprises anybody:
+
+- **It only starts from a tap on START**, on a screen that names the session.
+- **Speed only ever ramps**, at 1 km/h per second, and every target is clamped
+  to the limits the board reports. A rep does not jump the belt.
+- **A warning comes ten seconds before every step change**: on the page, and
+  over whatever app is in front if "display over other apps" has been granted.
+- **A press on the console wins.** Speed or incline pressed during a step is
+  kept as an offset for that step, and the next step starts from the plan again.
+  Stepping speed down to a stop, STOP on the console, PAUSE, and the safety key
+  all stop the belt and hold the session where it was.
+- **NEXT** skips to the next step; it never makes the belt faster than the ramp
+  allows.
+- **A session ends like every other walk.** COOL DOWN, or the plan running out,
+  starts the standard cool-down: the deck is levelled and the belt goes to the
+  cool-down speed from settings, and the workout finishes when it runs out.
+  A session's belt is never stopped from a rep's speed.
+- **Stopping from speed is not a runaway.** After a session stops the belt, the
+  unattended-belt alarm waits for it to coast down (up to 12 s) while still
+  commanding the stop. Past that it is judged as always.
+
+The safety key and the wall switch work whatever a session is doing.
+
 ## What this isn't
 
 STRIDE is not a medical device and is not certified as anything.

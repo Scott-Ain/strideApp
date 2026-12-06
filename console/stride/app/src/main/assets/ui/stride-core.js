@@ -703,13 +703,25 @@ function adapt(raw) {
     targets:  { speed: raw.targetSpeed || 0,
                 incline: raw.targetIncline || 0,
                 suggest: raw.suggestPace || 0,
-                inclineAuto: !!raw.inclineAuto },
+                inclineAuto: !!raw.inclineAuto,
+                /* Sessions only. A session drives the belt, so there is no
+                   suggestion: `pace` is the speed it is holding now, and a
+                   press on speed or incline is kept as an offset from the
+                   step until the next one. All 0 on a guided walk or route. */
+                pace: raw.targetPace || 0,
+                speedOffset: raw.speedOffset || 0,
+                gradeOffset: raw.gradeOffset || 0 },
 
     /* `elapsed` here is *plan* time — wrapped into the current lap when the
        route is a circuit, so a hero drawing one lap of ground can use it
        directly and never has to know about looping. `session.elapsed` is still
        the whole walk. */
     plan:     { name: raw.plan || '', steps: planSteps,
+                /* 'session' on a structured session, '' otherwise. A session
+                   is still `control: 'guided'` — it uses the same live screen
+                   that draws steps — so this is how an interface tells them
+                   apart. */
+                kind: raw.planKind || '',
                 loops: !!raw.planLoops,
                 lap: raw.planLap || 1,
                 elapsed: raw.planElapsed == null ? (raw.elapsed || 0) : raw.planElapsed },
@@ -736,7 +748,8 @@ function adapt(raw) {
                   ? distanceLeft(raw.segmentLeft || 0)
                   : mmss(raw.segmentLeft || 0),
                 nextName: raw.nextLabel || '',
-                nextIncline: raw.nextIncline || 0 },
+                nextIncline: raw.nextIncline || 0,
+                nextSpeed: raw.nextSpeed || 0 },
 
     /* The coach's closing line, asked for before the walk ends so it is here
        when the summary appears rather than arriving after it. */
@@ -1057,6 +1070,15 @@ function flow(onStep) {
     setControl: function (c) {
       f.control = c;
       if (c === 'casual') return f.commit();
+      /* A session is built and picked on its own screen (stride-session.js)
+         rather than on a plan step: it has a dozen numbers to set. Its START
+         arms the belt itself, and backing out lands here again. */
+      if (c === 'session') {
+        if (global.StrideSession) {
+          global.StrideSession.open({ onClose: function () { f.go('control'); } });
+        }
+        return f;
+      }
       // Either picker is entered clean, so a route chosen and backed out of
       // cannot arm the belt when a shape is picked afterwards.
       f.route = null;
@@ -1553,7 +1575,7 @@ function fanLabel(n) { return n ? n + ' OF 4' : 'OFF'; }
    one carrying its own copy of the stub.
    =========================================================================== */
 
-var BRIDGE = ['choose', 'chooseGuided', 'chooseRoute', 'skipWarmup', 'skipCooldown', 'pause',
+var BRIDGE = ['choose', 'chooseGuided', 'chooseSession', 'nextStep', 'chooseRoute', 'skipWarmup', 'skipCooldown', 'pause',
               'setSpeed',
               'resume', 'end', 'home', 'speed', 'incline', 'fan', 'setFan',
               'setWalker', 'ackDmk', 'hushCoach', 'dim', 'setUi', 'wakeBoard'];
@@ -1597,6 +1619,26 @@ function stub() {
       map_tile_url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
       map_attribution: '© OpenStreetMap contributors'
     });
+  };
+
+  /* Sessions kept in memory, so the Session screen can be used end to end in
+     a browser. One saved to start with, so the list is not empty. */
+  var pretendSessions = [{
+    id: 's-demo', name: '8 x 1 min', kind: 'interval',
+    warmup: { sec: 600, grade: 1, kph: 7 }, cooldown: { sec: 300, grade: 0, kph: 6 },
+    interval: { on: { sec: 60, grade: 1, kph: 13 }, off: { sec: 60, grade: 1, kph: 7 }, reps: 8 }
+  }];
+  s.sessionsJson = function () { return JSON.stringify(pretendSessions); };
+  s.saveSession = function (json) {
+    var o; try { o = JSON.parse(json); } catch (e) { return ''; }
+    if (!o.id) o.id = 's-' + Date.now();
+    pretendSessions = pretendSessions.filter(function (x) { return x.id !== o.id; });
+    pretendSessions.push(o);
+    console.log('Stride.saveSession', o);
+    return o.id;
+  };
+  s.deleteSession = function (id) {
+    pretendSessions = pretendSessions.filter(function (x) { return x.id !== id; });
   };
 
   var pretendUi = 'original';
@@ -1998,6 +2040,75 @@ function esc(t) {
   });
 }
 
+/* ===========================================================================
+   NEXT STEP WARNING
+   ---------------------------------------------------------------------------
+   Ten seconds before a session changes step, a card says what is coming and
+   counts down to it. The belt is about to move on its own, and a rep that
+   starts with no warning starts badly.
+
+   One card for all five interfaces, styled inline and called from each one's
+   window.render with the raw frame. It takes no taps (pointer-events:none):
+   it sits over the live screen at the moment somebody may want SPEED or STOP,
+   and must never be the thing in the way.
+   =========================================================================== */
+var WARN_SEC = 10;
+var warnEl = null, warnKey = '';
+/* The units from the latest frame. A page that never runs adapt (the original
+   interface keeps its own) still has the right answer here, because every
+   frame carries the setting. */
+var unitsSeen = '';
+function isImperial() { return unitsSeen ? unitsSeen === 'mi' : IMPERIAL; }
+function stepWarning(raw) {
+  raw = raw || {};
+  if (typeof raw.units === 'string' && raw.units) unitsSeen = raw.units;
+  var left = raw.segmentLeft || 0;
+  var show = raw.planKind === 'session' &&
+             String(raw.mode || '').toLowerCase() === 'running' &&
+             !raw.dmk && !!raw.nextLabel && left > 0 && left <= WARN_SEC;
+  if (!show) {
+    if (warnEl) warnEl.style.display = 'none';
+    warnKey = '';
+    return;
+  }
+  if (!warnEl) {
+    warnEl = document.createElement('div');
+    /* Centred in the page's own coordinate space (see stride-res.js): 1280
+       wide on three of the screens' layouts, 1920 on the large native one. */
+    var sr = global.STRIDE_RES;
+    var sw = sr ? sr.stageW : 1280, sh = sr ? sr.stageH : 800;
+    warnEl.style.cssText = 'position:absolute;left:' + Math.round((sw - 480) / 2) + 'px;' +
+      'top:' + (sh >= 1000 ? 210 : 160) + 'px;width:480px;z-index:150;' +
+      'box-sizing:border-box;padding:22px 30px;border-radius:22px;pointer-events:none;' +
+      'background:rgba(8,11,13,.94);color:#eef3f4;border:2px solid #f0b43c;' +
+      'box-shadow:0 12px 40px rgba(0,0,0,.5);font-family:inherit;display:none';
+    document.body.appendChild(warnEl);
+  }
+  var secs = Math.max(1, Math.ceil(left));
+  var spec = [];
+  if (raw.nextSpeed > 0) {
+    spec.push(isImperial() ? (raw.nextSpeed * 0.621371).toFixed(1) + ' mph'
+                           : Number(raw.nextSpeed).toFixed(1) + ' km/h');
+  }
+  spec.push(Number(raw.nextIncline || 0).toFixed(1) + ' %');
+  var key = secs + '|' + raw.nextLabel + '|' + spec.join();
+  if (key !== warnKey) {
+    warnKey = key;
+    warnEl.innerHTML =
+      '<div style="display:flex;align-items:center">' +
+        '<div style="flex:1;min-width:0">' +
+          '<div style="font-size:14px;letter-spacing:.3em;color:#f0b43c">NEXT INTERVAL</div>' +
+          '<div style="margin-top:8px;font-size:30px;white-space:nowrap;overflow:hidden;' +
+            'text-overflow:ellipsis">' + esc(raw.nextLabel) + '</div>' +
+          '<div style="margin-top:6px;font-size:22px;color:#aebdc1">' + spec.join(' &middot; ') + '</div>' +
+        '</div>' +
+        '<div style="width:110px;text-align:right;font-size:72px;font-weight:300;' +
+          'font-variant-numeric:tabular-nums;color:#f0b43c">' + secs + '</div>' +
+      '</div>';
+  }
+  warnEl.style.display = 'block';
+}
+
 /* ========================================================================= */
 
 global.STRIDE = {
@@ -2053,6 +2164,9 @@ global.STRIDE = {
   ZONES: ZONES,
   zoneRows: zoneRows,
   beatStyle: beatStyle,
+
+  stepWarning: stepWarning,
+  isImperial: isImperial,
 
   stub: stub,
   demo: demo,

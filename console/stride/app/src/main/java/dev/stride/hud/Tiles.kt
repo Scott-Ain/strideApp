@@ -30,7 +30,7 @@ import javax.net.ssl.X509TrustManager
 /**
  * Map tiles for the route view, fetched by the console and cached on it.
  *
- * The page asks for `https://tiles.stride/{z}/{x}/{y}.png` and this answers.
+ * The page asks for `https://tiles.stride/{tag}/{z}/{x}/{y}.png` and this answers.
  * The scheme is matched on not at all and the host is never resolved — nothing
  * connects, so there is no certificate to check. https is used only so that no
  * mixed-content rule in the browser has an opinion about a `file://` page
@@ -115,13 +115,17 @@ class Tiles(context: Context, private val cfg: Settings) {
         val span = 1 shl z
         if (x < 0 || y < 0 || x >= span || y >= span) return blank()
 
-        /* Under the basemap's own directory. The tag in the path is ignored
-           for storage on purpose: what is authoritative is the basemap that is
-           configured *now*, and a page still asking under an older tag should
-           be answered from where the tiles for the current one live. */
-        val bucket = File(dir, cfg.mapTilesTag())
+        /* A tag that names a basemap (`sat`, `topo`, ...) is honoured: the page
+           switches between those while a map is up, and each has its own
+           template and its own directory. Anything else — no tag, or the
+           host-and-digest tag of a hand-typed URL — means the basemap that is
+           configured *now*, so a page asking under an older tag is answered
+           from where the tiles for the current one live. */
+        val named = Settings.BASEMAPS[m.groupValues[1]]
+        val template = named?.first ?: cfg.mapTileUrl()
+        val bucket = File(dir, if (named != null) m.groupValues[1] else cfg.mapTilesTag())
         val file = File(bucket, "$z/$x/$y.png")
-        if (file.isFile && file.length() > 0L) return png(FileInputStream(file))
+        if (file.isFile && file.length() > 0L) return image(file)
 
         // One thread fetches; anyone else asking for the same tile waits for it
         // and then finds it on disk. Without this, a pan that brings a tile
@@ -135,10 +139,10 @@ class Tiles(context: Context, private val cfg: Settings) {
         val gate = inFlight.putIfAbsent(key, fresh) ?: fresh
         try {
             synchronized(gate) {
-                if (file.isFile && file.length() > 0L) return png(FileInputStream(file))
-                val bytes = fetch(z, x, y) ?: return blank()
+                if (file.isFile && file.length() > 0L) return image(file)
+                val bytes = fetch(template, z, x, y) ?: return blank()
                 store(file, bytes)
-                return png(ByteArrayInputStream(bytes))
+                return image(ByteArrayInputStream(bytes), mimeOf(bytes))
             }
         } finally {
             inFlight.remove(key, gate)
@@ -172,8 +176,8 @@ class Tiles(context: Context, private val cfg: Settings) {
 
     // --- the network ---------------------------------------------------------
 
-    private fun fetch(z: Int, x: Int, y: Int): ByteArray? {
-        val url = cfg.mapTileUrl()
+    private fun fetch(template: String, z: Int, x: Int, y: Int): ByteArray? {
+        val url = template
             .replace("{z}", z.toString())
             .replace("{x}", x.toString())
             .replace("{y}", y.toString())
@@ -192,7 +196,7 @@ class Tiles(context: Context, private val cfg: Settings) {
                 // a stock WebView user agent is the thing most likely to be
                 // rate limited on sight.
                 setRequestProperty("User-Agent", UA)
-                setRequestProperty("Accept", "image/png,image/*;q=0.8")
+                setRequestProperty("Accept", "image/webp,image/png,image/jpeg,image/*;q=0.8")
             }
             if (conn is HttpsURLConnection) conn.sslSocketFactory = tolerantSsl().socketFactory
             val code = conn.responseCode
@@ -377,11 +381,36 @@ class Tiles(context: Context, private val cfg: Settings) {
 
     // --- responses -----------------------------------------------------------
 
-    private fun png(stream: InputStream) = WebResourceResponse(
-        "image/png", null, 200, "OK",
+    /**
+     * A tile, served as whatever it actually is. Esri's imagery is JPEG and
+     * Tracestrack's is WebP; the
+     * files on disk keep the `.png` name regardless, so the type comes from
+     * the first bytes rather than from the name.
+     */
+    private fun image(stream: InputStream, mime: String) = WebResourceResponse(
+        mime, null, 200, "OK",
         mapOf("Cache-Control" to "max-age=31536000",
               "Access-Control-Allow-Origin" to "*"),
         stream)
+
+    private fun image(file: File): WebResourceResponse {
+        val head = ByteArray(12)
+        val n = try { FileInputStream(file).use { it.read(head) } } catch (e: Exception) { -1 }
+        return image(FileInputStream(file), if (n >= 3) mimeOf(head.copyOf(n)) else "image/png")
+    }
+
+    /** JPEG, WebP or (anything else) PNG, from the file's first bytes. */
+    private fun mimeOf(b: ByteArray): String = when {
+        b.size >= 3 && b[0] == 0xFF.toByte() && b[1] == 0xD8.toByte() && b[2] == 0xFF.toByte() ->
+            "image/jpeg"
+        // "RIFF" <4-byte size> "WEBP"
+        b.size >= 12 &&
+            b[0] == 0x52.toByte() && b[1] == 0x49.toByte() &&   // R I
+            b[2] == 0x46.toByte() && b[3] == 0x46.toByte() &&   // F F
+            b[8] == 0x57.toByte() && b[9] == 0x45.toByte() &&   // W E
+            b[10] == 0x42.toByte() && b[11] == 0x50.toByte() -> "image/webp"
+        else -> "image/png"
+    }
 
     /**
      * A transparent tile, served with a 200.

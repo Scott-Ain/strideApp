@@ -330,6 +330,21 @@ class MainActivity : Activity() {
          */
         const val OPEN_LOOP_MIN = 20
 
+        /**
+         * Structured sessions (see [Sessions]) are the one plan that drives
+         * the belt, so they carry their own rules.
+         *
+         * Speed only ever moves at this rate — the board's own easing is not
+         * relied on to turn a rep's jump into something a person on the belt
+         * can step into. A ten-second warning precedes every step change.
+         */
+        const val SESSION_RAMP_KPH_PER_SEC = 1.0
+        const val SESSION_RAMP_EVERY_MS = 500L
+        const val SESSION_GRADE_EVERY_MS = 1000L
+        const val SESSION_GRADE_STEP = 0.5
+        const val SESSION_KPH_STEP = 0.1
+        const val STEP_WARN_SEC = 10
+
         val TELEMETRY = listOf(
             FitPro.Field.ACTUAL_KPH,
             FitPro.Field.ACTUAL_INCLINE,
@@ -937,6 +952,75 @@ class MainActivity : Activity() {
          *                 a [OPEN_LOOP_MIN] circuit walked until STOP, with the
          *                 hills coming round again rather than running out.
          */
+        /** Saved sessions, for the picker: a JSON array. */
+        @JavascriptInterface fun sessionsJson(): String = sessions.json()
+
+        /** Save (or replace) one session from the editor. Its id, or "" if rejected. */
+        @JavascriptInterface fun saveSession(json: String): String = sessions.save(json)
+
+        @JavascriptInterface fun deleteSession(id: String) { sessions.delete(id) }
+
+        /**
+         * Start a saved session. Unlike a guided walk this one drives the belt
+         * speed, so it is only ever started by a tap on START.
+         */
+        @JavascriptInterface fun chooseSession(json: String) {
+            if (dmk) return
+            val def = try { Sessions.parse(org.json.JSONObject(json)) } catch (e: Exception) { null }
+                ?: run {
+                    Log.w(TAG, "session: could not read the one chosen")
+                    return
+                }
+            planSteps = Sessions.resolve(def, minKph, maxKph, minGrade, maxGrade)
+            if (planSteps.isEmpty()) return
+            route = null
+            routeLooped = false
+            planIsSession = true
+            planSkipSec = 0.0
+            speedOffset = 0.0
+            gradeOffset = 0.0
+            planLoops = false
+            planLap = 1
+            planElapsed = 0.0
+            planName = def.name
+            stepIndex = -1
+            baselineKph = 0.0
+            inclineAuto = true
+            lastInclineMoveAt = 0L
+            lastDriveAt = 0L
+            sessionRunSeen = false
+
+            workout = WORKOUT
+            planFinished = false
+            resetSession()
+            session = Session.ACTIVE
+            activeSince = SystemClock.elapsedRealtime()
+            phaseEndsAt = 0L
+            phaseTotalMs = 0L
+            targetKph = minKph
+            targetGrade = 0.0
+            planKph = targetKph
+            planGrade = 0.0
+            rampReason = ""
+            levelling = false
+            pendingWrite = mapOf(
+                FitPro.Field.GRADE to 0.0,
+                FitPro.Field.WORKOUT_MODE to FitPro.Mode.RUNNING.toDouble(),
+                FitPro.Field.KPH to targetKph,
+            )
+            Log.i(TAG, "session: ${def.name}, ${planSteps.size} steps")
+            pushPlan()
+            repaint()
+        }
+
+        /** Skip to the start of the next step of a session. */
+        @JavascriptInterface fun nextStep() {
+            if (!planIsSession || session != Session.ACTIVE) return
+            val next = planSteps.getOrNull(stepIndex + 1) ?: return
+            planSkipSec += next.startSec - planElapsed
+            Log.i(TAG, "session: skipped to step ${stepIndex + 2}")
+        }
+
         @JavascriptInterface fun chooseGuided(templateId: String, minutes: Int) {
             if (dmk) return
             val template = Plan.byId(templateId) ?: run {
@@ -1232,6 +1316,9 @@ class MainActivity : Activity() {
                 repaint()
                 return
             }
+            // A session ends the way every other walk does: the standard
+            // cool-down — deck level, belt to the cool-down speed from
+            // settings — and the summary when it runs out.
             beginCooldown("cool down pressed")
             repaint()
         }
@@ -1271,6 +1358,13 @@ class MainActivity : Activity() {
 
         @JavascriptInterface fun speed(delta: Double) {
             if (!Session.isMoving(session) || dmk) return
+            if (planIsSession && session == Session.ACTIVE) {
+                val base = planSteps.getOrNull(stepIndex)?.kphAt(planElapsed) ?: targetKph
+                val now = base + speedOffset + delta
+                if (now < minKph) { pauseForSession("speed stepped down to a stop"); return }
+                speedOffset = (Math.min(now, maxKph) - base)
+                return
+            }
             var next = targetKph + delta
             // Below the machine's minimum there is no "slow", only stopped —
             // so stepping down out of the bottom of the range means stop, and
@@ -1293,6 +1387,11 @@ class MainActivity : Activity() {
          */
         @JavascriptInterface fun setSpeed(kph: Double) {
             if (!Session.isMoving(session) || dmk) return
+            if (planIsSession && session == Session.ACTIVE) {
+                val base = planSteps.getOrNull(stepIndex)?.kphAt(planElapsed) ?: targetKph
+                speedOffset = paceKph(kph) - base
+                return
+            }
             targetKph = if (kph < minKph) 0.0 else kph.coerceIn(0.0, maxKph)
             pendingWrite = mapOf(FitPro.Field.KPH to targetKph)
             Log.i(TAG, "pace: took the suggestion, ${"%.1f".format(targetKph)} km/h")
@@ -1300,6 +1399,11 @@ class MainActivity : Activity() {
 
         /** Incline has no interlock — the board services it in any state. */
         @JavascriptInterface fun incline(delta: Double) {
+            if (planIsSession && session == Session.ACTIVE) {
+                val base = planSteps.getOrNull(stepIndex)?.inclineAt(planElapsed) ?: targetGrade
+                gradeOffset = (base + gradeOffset + delta).coerceIn(minGrade, maxGrade) - base
+                return
+            }
             // Touching the hill takes it back from the plan until the next
             // segment. Same rule as speed abandoning its ramp: the person on the
             // treadmill outranks the schedule.
@@ -1380,6 +1484,9 @@ class MainActivity : Activity() {
         // written through here rather than through five copies of it.
 
         @JavascriptInterface fun settingsJson(): String = cfg.json().toString()
+
+        /** "1280x800" or "1920x1080": the layout every page should use. */
+        @JavascriptInterface fun resolution(): String = cfg.resolution()
 
         /**
          * Who Home Assistant knows about, minus anyone already added here.
@@ -1722,6 +1829,14 @@ class MainActivity : Activity() {
 
             Settings.BRIGHTNESS -> applyBrightness()
 
+            // Every page is laid out for one resolution, so a different one
+            // means a different layout: load the page again. Not while the belt
+            // is moving — a reload is not something to do to a walk — and the
+            // new choice is simply what the next page load uses.
+            Settings.RESOLUTION -> if (!Session.isMoving(session)) {
+                runOnUiThread { web.reload() }
+            }
+
             Settings.HR_SOURCE, Settings.HR_ADDR -> applyStrap()
 
             // A reset changes everything at once.
@@ -1729,7 +1844,32 @@ class MainActivity : Activity() {
                 Thread { applyMqttSettings() }.start()
                 applyBrightness()
                 applyStrap()
+                if (!Session.isMoving(session)) runOnUiThread { web.reload() }
             }
+        }
+    }
+
+    /**
+     * Measure the screen and keep the answer, so "Auto" in Settings has
+     * something to use on every page from the first one.
+     *
+     * Measured in the units the pages are laid out in — device pixels over
+     * density, which is what a WebView calls a CSS pixel — and sorted into the
+     * two layouts that exist, rather than reported as whatever number
+     * came back. Anything of 1600 or more across gets the 1920x1080 layout.
+     */
+    @Suppress("DEPRECATION")
+    private fun detectResolution() {
+        try {
+            val dm = android.util.DisplayMetrics()
+            windowManager.defaultDisplay.getRealMetrics(dm)
+            val density = if (dm.density > 0f) dm.density else 1f
+            val across = Math.max(dm.widthPixels, dm.heightPixels) / density
+            val res = if (across >= 1600f) "1920x1080" else "1280x800"
+            Log.i(TAG, "display: ${dm.widthPixels}x${dm.heightPixels} @${density} -> $res")
+            cfg.saveDetectedResolution(res)
+        } catch (e: Exception) {
+            Log.w(TAG, "display: could not measure (${e.message})")
         }
     }
 
@@ -1851,6 +1991,39 @@ class MainActivity : Activity() {
      */
     private val routes by lazy { Routes(this) }
 
+    /** Saved structured sessions. */
+    private val sessions by lazy { Sessions(this) }
+
+    /** "Next interval in 7" drawn over other apps while STRIDE is behind one. */
+    private val stepWarn by lazy { StepWarning(this) }
+    @Volatile private var inFront = true
+
+    /** True while the running plan is a structured session. */
+    @Volatile private var planIsSession = false
+    /** Seconds jumped forward by NEXT; added to the elapsed time. */
+    @Volatile private var planSkipSec = 0.0
+    /** A press during a session is kept as an offset from the step, so the
+     *  next step starts from the plan again. */
+    @Volatile private var speedOffset = 0.0
+    @Volatile private var gradeOffset = 0.0
+    /** What the session last commanded, to tell its own writes from a hand. */
+    @Volatile private var planKph = 0.0
+    @Volatile private var planGrade = 0.0
+    @Volatile private var sessionGoal = 0.0
+    @Volatile private var lastRampAt = 0L
+    @Volatile private var lastGradeAt = 0L
+    @Volatile private var lastDriveAt = 0L
+    @Volatile private var sessionRunSeen = false
+
+    /**
+     * A belt stopped from a rep's speed takes seconds to coast to rest, and
+     * the net in [enforceStopped] reads that as a runaway. Until this time it
+     * still commands the stop but does not raise the alarm. Only set when a
+     * session does the stopping; a stop at any other time is judged as before.
+     */
+    @Volatile private var coastUntil = 0L
+    private var runawayDeclared = false
+
     /**
      * Reads the route folder off Home Assistant and converts it here.
      *
@@ -1904,6 +2077,12 @@ class MainActivity : Activity() {
      * directly and owes nothing to any of this.
      */
     private fun stopBelt(why: String) {
+        if (planIsSession && targetKph > 0.0) {
+            // 3 s plus 0.7 s per km/h, never more than 12 s: a belt coasting
+            // from 13 km/h is not a belt running unattended.
+            coastUntil = SystemClock.elapsedRealtime() +
+                Math.min(12_000.0, 3_000.0 + targetKph * 700.0).toLong()
+        }
         targetKph = 0.0
         rampReason = ""
         pendingWrite = mapOf(
@@ -1975,9 +2154,17 @@ class MainActivity : Activity() {
         if (Session.isMoving(session)) return null
         if (actualKph < STOPPED_KPH) return null
         stopNags++
+        val coasting = SystemClock.elapsedRealtime() < coastUntil && !runawayDeclared
+        if (coasting) {
+            // Still slowing from a session's stop. Say it again now and then,
+            // but it is not yet a runaway: no alarm, no incident.
+            return if (stopNags % 10 == 1)
+                mapOf(FitPro.Field.WORKOUT_MODE to FitPro.Mode.PAUSE.toDouble()) else null
+        }
         runawayKph = actualKph
         runawayPeakKph = maxOf(runawayPeakKph, actualKph)
-        if (stopNags == 1) {
+        if (!runawayDeclared) {
+            runawayDeclared = true
             runawayAtWall = System.currentTimeMillis()
             runawayAtUptime = SystemClock.elapsedRealtime()
             val stamp = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US)
@@ -2210,6 +2397,140 @@ class MainActivity : Activity() {
         return if (planLoops) steps.firstOrNull() else null
     }
 
+    /** Stop the belt and hold the session where it is — RESUME carries on. */
+    private fun pauseForSession(why: String) {
+        val now = SystemClock.elapsedRealtime()
+        accumulatedMs += now - activeSince
+        holdWarmup()
+        session = Session.PAUSED
+        phaseEndsAt = 0L
+        phaseTotalMs = 0L
+        if (targetKph > 0) pausedKph = targetKph
+        Log.i(TAG, "session: paused — $why")
+        stopBelt(why)
+    }
+
+    /**
+     * Where a session is: advance the step, then drive speed and grade.
+     * Only ever called while the session is ACTIVE, so a pause, the safety key
+     * and a finished workout all leave the belt alone.
+     */
+    private fun sessionTick(elapsed: Double) {
+        val steps = planSteps
+        val t = elapsed + planSkipSec
+        planElapsed = t.coerceAtMost(steps.last().endSec)
+        if (t >= steps.last().endSec) {
+            // The plan running out starts the standard cool-down, as it does
+            // for a guided walk or a route, so the belt is never stopped from
+            // a rep's speed and the deck is levelled first.
+            Log.i(TAG, "session: complete")
+            beginCooldown("session complete")
+            return
+        }
+        val idx = steps.indexOfFirst { planElapsed < it.endSec }.coerceAtLeast(0)
+        if (idx != stepIndex) {
+            stepIndex = idx
+            // A new step starts from the plan again: a press lasts one step.
+            speedOffset = 0.0
+            gradeOffset = 0.0
+            Log.i(TAG, "session: step ${idx + 1}/${steps.size} ${steps[idx].label}")
+        }
+        sessionDrive(steps[idx])
+    }
+
+    private fun sessionDrive(step: Plan.Step) {
+        if (dmk || session != Session.ACTIVE) return
+        val now = SystemClock.elapsedRealtime()
+
+        // Anything but a steady tick — a pause, the safety key, the first call
+        // of a session — means the belt was last set by something else, so
+        // start again from where it is rather than read that as a press.
+        if (now - lastDriveAt > 1500L) {
+            sessionRunSeen = false
+            planKph = targetKph
+            planGrade = targetGrade
+            lastRampAt = 0L
+            lastGradeAt = 0L
+        }
+        lastDriveAt = now
+
+        // STOP pressed on the console itself: the session stops with it.
+        val bm = lastBoardMode
+        if (bm == FitPro.Mode.RUNNING) sessionRunSeen = true
+        else if (sessionRunSeen && (bm == FitPro.Mode.PAUSE || bm == FitPro.Mode.IDLE)) {
+            pauseForSession("stopped on the console")
+            return
+        }
+
+        // ---- speed ----
+        val goal = paceKph(quantise(step.kphAt(planElapsed) + speedOffset, SESSION_KPH_STEP))
+        val rampInFlight = Math.abs(planKph - goal) > 0.05
+        if (!rampInFlight && planKph > 0 && pendingWrite == null &&
+            Math.abs(targetKph - planKph) > 0.05) {
+            // The console's + / − moved it. Keep the difference and stay there.
+            if (targetKph < minKph) {
+                pauseForSession("speed stepped down to a stop at the console")
+                return
+            }
+            speedOffset += targetKph - planKph
+            planKph = targetKph
+            sessionGoal = planKph
+            return
+        }
+        sessionGoal = goal
+        if (Math.abs(goal - targetKph) > 0.05 && pendingWrite == null &&
+            now - lastRampAt >= SESSION_RAMP_EVERY_MS) {
+            val maxStep = SESSION_RAMP_KPH_PER_SEC * SESSION_RAMP_EVERY_MS / 1000.0
+            val next = if (targetKph < minKph) minKph
+                       else targetKph + (goal - targetKph).coerceIn(-maxStep, maxStep)
+            targetKph = paceKph(quantise(next, SESSION_KPH_STEP))
+            planKph = targetKph
+            lastRampAt = now
+            pendingWrite = mapOf(FitPro.Field.KPH to targetKph)
+            return
+        }
+
+        // ---- grade ----
+        if (pendingWrite != null) return
+        if (lastGradeAt > 0L && now - lastWriteMs > FOLLOW_SETTLE_MS &&
+            Math.abs(targetGrade - planGrade) > 0.25) {
+            gradeOffset += targetGrade - planGrade
+            planGrade = targetGrade
+        }
+        val grade = quantise(step.inclineAt(planElapsed) + gradeOffset, SESSION_GRADE_STEP)
+            .coerceIn(minGrade, maxGrade)
+        if (Math.abs(grade - targetGrade) > 0.05) {
+            // Sent once, at the step's own grade: the deck motor moves at the
+            // pace of the console's incline keys, and creeping it 1 % at a
+            // time would spend most of a one-minute rep getting there.
+            if (now - lastGradeAt >= SESSION_GRADE_EVERY_MS) {
+                targetGrade = grade
+                planGrade = grade
+                lastGradeAt = now
+                pendingWrite = mapOf(FitPro.Field.GRADE to grade)
+            }
+        } else if (lastGradeAt == 0L) {
+            // Already where the first step wants it; the hand-press watch above
+            // just needs to know the plan has spoken.
+            planGrade = grade
+            lastGradeAt = now
+        }
+    }
+
+    /** Ten seconds before a step changes, over whatever app is in front. */
+    private fun sessionWarn(steps: List<Plan.Step>) {
+        if (!planIsSession || session != Session.ACTIVE || inFront) { stepWarn.hide(); return }
+        val cur = steps.getOrNull(stepIndex)
+        val nxt = steps.getOrNull(stepIndex + 1)
+        if (cur == null || nxt == null) { stepWarn.hide(); return }
+        val left = Math.ceil(cur.endSec - planElapsed).toInt()
+        if (left in 1..STEP_WARN_SEC) {
+            val spd = if (cfg.metric()) "%.1f km/h".format(nxt.kph)
+                      else "%.1f mph".format(nxt.kph * 0.621371)
+            stepWarn.update(nxt.label, "$spd  ·  %.1f%%".format(nxt.incline), left)
+        } else stepWarn.hide()
+    }
+
     private fun clearPlan() {
         route = null
         routeLooped = false
@@ -2222,6 +2543,11 @@ class MainActivity : Activity() {
         planLoops = false
         planLap = 1
         planElapsed = 0.0
+        planIsSession = false
+        planSkipSec = 0.0
+        speedOffset = 0.0
+        gradeOffset = 0.0
+        stepWarn.hide()
     }
 
     /** The segment the walk is currently in, or null on a casual walk. */
@@ -2302,6 +2628,7 @@ class MainActivity : Activity() {
     private fun planTick(elapsed: Double) {
         val steps = planSteps
         if (steps.isEmpty()) return
+        if (planIsSession) { sessionTick(elapsed); return }
         val lap = steps.last().endSec
 
         if (planLoops) {
@@ -2672,6 +2999,8 @@ class MainActivity : Activity() {
         refreshWalkerHrMax()
         applyBrightness()
         applyStrap()
+
+        detectResolution()
 
         val ui = chosenUi()
         Log.i(TAG, "ui: $ui (available: ${available().joinToString(", ")})")
@@ -3097,6 +3426,7 @@ class MainActivity : Activity() {
 
             val snap = accumulate(v)
             lastSnap = snap
+            sessionWarn(planSteps)
             watchSlip(snap)
             ftms.update(snap)
             // Through repaint() rather than push(), so the session stamped on
@@ -3186,12 +3516,15 @@ class MainActivity : Activity() {
         // the nag counter without anything having stopped.
         if (beltStillKph() < STOPPED_KPH && stopNags > 0) {
             Log.i(TAG, "belt confirmed stopped after $stopNags nag(s)")
-            val ran = (SystemClock.elapsedRealtime() - runawayAtUptime) / 1000
-            val stamp = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US)
-                .format(java.util.Date(runawayAtWall))
-            recordIncident("belt stopped after ${ran}s unattended, " +
-                    "peak ${"%.1f".format(runawayPeakKph)} km/h, $stopNags nag(s)")
-            mqtt.publishRunaway(false, runawayPeakKph, stamp, ran)
+            if (runawayDeclared) {
+                val ran = (SystemClock.elapsedRealtime() - runawayAtUptime) / 1000
+                val stamp = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US)
+                    .format(java.util.Date(runawayAtWall))
+                recordIncident("belt stopped after ${ran}s unattended, " +
+                        "peak ${"%.1f".format(runawayPeakKph)} km/h, $stopNags nag(s)")
+                mqtt.publishRunaway(false, runawayPeakKph, stamp, ran)
+            }
+            runawayDeclared = false
             runawayPeakKph = 0.0
             runawayKph = 0.0
             stopNags = 0
@@ -3374,13 +3707,18 @@ class MainActivity : Activity() {
             // measurable. A template's are in seconds and its climb depends on
             // how fast it is walked, so it does not claim one.
             planClimbM = route?.climbM ?: 0.0,
-            planPeakIncline = planSteps.maxOfOrNull { it.incline } ?: 0.0,
+            planPeakIncline = planSteps.maxOfOrNull { Math.max(it.incline, it.endIncline) } ?: 0.0,
+            planKind = if (planIsSession) "session" else "",
+            nextSpeed = if (planIsSession) (planSteps.getOrNull(stepIndex + 1)?.kph ?: 0.0) else 0.0,
+            targetPace = if (planIsSession && session == Session.ACTIVE) sessionGoal else 0.0,
+            speedOffset = if (planIsSession) speedOffset else 0.0,
+            gradeOffset = if (planIsSession) gradeOffset else 0.0,
             summaryLine = summaryLine,
             planElapsed = planElapsed,
             planLap = planLap,
             planLoops = planLoops,
             // No opinion until he has settled on a pace to be relative to.
-            suggestPace = if (step != null && baselineKph > 0.0) {
+            suggestPace = if (!planIsSession && step != null && baselineKph > 0.0) {
                 (baselineKph + step.paceDelta).coerceIn(minKph, maxKph)
             } else 0.0,
             inclineAuto = inclineAuto,
@@ -3396,10 +3734,14 @@ class MainActivity : Activity() {
                 .put("start", Math.round(s.startSec))
                 .put("end", Math.round(s.endSec))
                 .put("incline", s.incline)
+                .put("endIncline", s.endIncline)
+                .put("speed", s.kph)
+                .put("endSpeed", s.endKph)
                 .put("label", s.label))
         }
         return org.json.JSONObject()
             .put("name", planName)
+            .put("kind", if (planIsSession) "session" else if (route != null) "route" else "")
             .put("loops", planLoops)
             /* Which route this is, or "" for a template.
              *
@@ -3949,7 +4291,18 @@ class MainActivity : Activity() {
         ftms.start()
     }
 
+    override fun onResume() {
+        super.onResume()
+        inFront = true
+    }
+
+    override fun onPause() {
+        inFront = false
+        super.onPause()
+    }
+
     override fun onDestroy() {
+        stepWarn.hide()
         running = false
         ftms.stop()
         voice.close()

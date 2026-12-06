@@ -45,7 +45,18 @@ object Plan {
         val segments: List<Segment>,
     )
 
-    /** A segment resolved against a real duration. */
+    /**
+     * A segment resolved against a real duration, or a stretch of a route, or
+     * one step of a structured session (see [Sessions]).
+     *
+     * The last three fields are for sessions only and default to "not set", so
+     * a guided walk and a route build steps exactly as they always did.
+     *
+     * @param kph       the belt speed a session holds at the start of this
+     *                  step, or 0 when the step does not drive speed
+     * @param endIncline / endKph  where a progression has ramped to by the end
+     *                  of the step; equal to the start values on a flat step
+     */
     data class Step(
         val startSec: Double,
         val endSec: Double,
@@ -53,8 +64,23 @@ object Plan {
         val paceDelta: Double,
         val label: String,
         val note: String,
+        val kph: Double = 0.0,
+        val endIncline: Double = incline,
+        val endKph: Double = kph,
     ) {
         val seconds: Double get() = endSec - startSec
+
+        /** Grade at [t] seconds into the plan, interpolated across a ramp. */
+        fun inclineAt(t: Double): Double = lerp(incline, endIncline, t)
+
+        /** Belt speed at [t] seconds into the plan, interpolated across a ramp. */
+        fun kphAt(t: Double): Double = lerp(kph, endKph, t)
+
+        private fun lerp(a: Double, b: Double, t: Double): Double {
+            if (a == b || seconds <= 0.0) return a
+            val f = ((t - startSec) / seconds).coerceIn(0.0, 1.0)
+            return a + (b - a) * f
+        }
     }
 
     /**

@@ -145,15 +145,44 @@ class Settings(context: Context) {
         /** Megabytes of tiles kept on disk before the oldest are dropped. */
         const val MAP_CACHE_MB = "map_cache_mb"
 
-        /** OpenStreetMap's own tiles, and the credit their terms ask for. */
-        const val DEFAULT_TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-        const val DEFAULT_ATTRIBUTION = "© OpenStreetMap contributors"
+        /** Esri World Imagery, the default basemap. Note Esri's {z}/{y}/{x} order. */
+        const val DEFAULT_TILE_URL =
+            "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+        const val DEFAULT_ATTRIBUTION = "Tiles © Esri"
+
+        /**
+         * The named basemaps: key -> (tile template, credit line).
+         *
+         * The keys are what the page puts in the tile path
+         * (`https://tiles.stride/sat/{z}/{x}/{y}.png`), which is what lets it
+         * switch between them while a map is up — Tiles resolves the key here
+         * instead of always fetching from the one configured URL. They must
+         * match BASEMAPS in the page and the presets in stride-settings.js.
+         */
+        val BASEMAPS: Map<String, Pair<String, String>> = linkedMapOf(
+            "standard" to Pair("https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+                "© OpenStreetMap contributors"),
+            "topo" to Pair("https://tile.opentopomap.org/{z}/{x}/{y}.png",
+                "© OpenStreetMap, SRTM | © OpenTopoMap (CC-BY-SA)"),
+            "cycle" to Pair("https://a.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png",
+                "© OpenStreetMap contributors | CyclOSM"),
+            "sat" to Pair(DEFAULT_TILE_URL, DEFAULT_ATTRIBUTION)
+        )
 
         // --- display ---
         const val SLEEP_MIN = "sleep_min"
         const val CLOCK_24 = "clock_24"
         const val BRIGHTNESS = "brightness"       // "dim" | "normal" | "bright"
         const val KEEP_AWAKE = "keep_awake"
+
+        /**
+         * The console's screen: "auto", "1280x800" or "1920x1080". Every page
+         * lays itself out for one of the two, so which one is not left to
+         * chance. Auto uses what [RESOLUTION_DETECTED] last saw.
+         */
+        const val RESOLUTION = "resolution"
+        const val RESOLUTION_DETECTED = "resolution_detected"
+        val RESOLUTIONS = listOf("1280x800", "1920x1080")
 
         /**
          * How fast a guided walk may move the deck, as three named presets
@@ -369,6 +398,10 @@ class Settings(context: Context) {
      */
     fun mapTilesTag(): String {
         val url = mapTileUrl()
+        /* A named basemap is tagged by its name: the page recognises it, and
+           Tiles caches it under the same name whether it was asked for as the
+           configured basemap or switched to from the map's own button. */
+        BASEMAPS.entries.firstOrNull { it.value.first == url }?.let { return it.key }
         val host = try {
             java.net.URL(url).host?.replace(Regex("[^A-Za-z0-9.-]"), "_") ?: "tiles"
         } catch (e: Exception) { "tiles" }
@@ -725,6 +758,24 @@ class Settings(context: Context) {
     fun clock24(): Boolean = prefs.getBoolean(CLOCK_24, true)
     fun keepAwake(): Boolean = prefs.getBoolean(KEEP_AWAKE, true)
 
+    // --- screen resolution ----------------------------------------------------
+
+    /** What was asked for: "auto" or one of [RESOLUTIONS]. */
+    fun resolutionSetting(): String =
+        prefs.getString(RESOLUTION, "auto").let { if (it in RESOLUTIONS) it!! else "auto" }
+
+    /** What the display last measured as, or null before the first launch. */
+    fun resolutionDetected(): String? =
+        prefs.getString(RESOLUTION_DETECTED, null)?.takeIf { it in RESOLUTIONS }
+
+    /** The one every page is told to use. */
+    fun resolution(): String =
+        resolutionSetting().takeIf { it != "auto" } ?: resolutionDetected() ?: "1920x1080"
+
+    fun saveDetectedResolution(res: String) {
+        if (res in RESOLUTIONS) prefs.edit().putString(RESOLUTION_DETECTED, res).apply()
+    }
+
     fun brightness(): Float = when (prefs.getString(BRIGHTNESS, "normal")) {
         "dim" -> 0.35f
         "bright" -> 1.0f
@@ -793,6 +844,9 @@ class Settings(context: Context) {
         .put(SLEEP_MIN, prefs.getInt(SLEEP_MIN, 5))
         .put(CLOCK_24, clock24())
         .put(BRIGHTNESS, prefs.getString(BRIGHTNESS, "normal"))
+        .put(RESOLUTION, resolutionSetting())
+        .put(RESOLUTION_DETECTED, resolutionDetected() ?: "")
+        .put("resolution_effective", resolution())
         .put(KEEP_AWAKE, keepAwake())
 
     /**

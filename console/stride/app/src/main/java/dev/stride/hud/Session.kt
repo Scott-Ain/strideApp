@@ -213,6 +213,15 @@ data class Snapshot(
     val planLap: Int = 1,
     /** True when the route is a circuit with no end but STOP. */
     val planLoops: Boolean = false,
+    /** `session`, `route`, or empty on a casual or guided walk. */
+    val planKind: String = "",
+    /** The next step's belt speed in a session; 0 anywhere else. */
+    val nextSpeed: Double = 0.0,
+    /** The speed a session is holding the belt to now, offset included; 0 off one. */
+    val targetPace: Double = 0.0,
+    /** A press during a session, kept as an offset from the step (km/h, %). */
+    val speedOffset: Double = 0.0,
+    val gradeOffset: Double = 0.0,
     /** Pace the plan is suggesting, km/h. 0 when it has no opinion. */
     val suggestPace: Double = 0.0,
     /** False once a manual incline press has taken the deck back for this segment. */
@@ -334,6 +343,11 @@ data class Snapshot(
         append("\"planElapsed\":${"%.0f".format(planElapsed)},")
         append("\"planLap\":$planLap,")
         append("\"planLoops\":$planLoops,")
+        append("\"planKind\":\"$planKind\",")
+        append("\"nextSpeed\":${"%.1f".format(nextSpeed)},")
+        append("\"targetPace\":${"%.1f".format(targetPace)},")
+        append("\"speedOffset\":${"%.1f".format(speedOffset)},")
+        append("\"gradeOffset\":${"%.1f".format(gradeOffset)},")
         append("\"suggestPace\":${"%.1f".format(suggestPace)},")
         append("\"inclineAuto\":$inclineAuto,")
         append("\"mode\":\"$mode\"")

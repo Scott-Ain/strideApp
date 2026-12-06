@@ -16,19 +16,37 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-# The console's address. Override with STRIDE_DEVICE, or leave it and the
-# script asks adb what is attached — which is right far more often than a
-# hardcoded IP, and is the difference between this working on one bench and
-# working on anyone's.
-DEV="${STRIDE_DEVICE:-$(adb devices | awk 'NR>1 && $2=="device" {print $1; exit}')}"
-if [ -z "$DEV" ]; then
-  echo "No device. Plug in over USB, or: export STRIDE_DEVICE=<ip>:5555" >&2
-  exit 1
-fi
+## The console's address. Override with STRIDE_DEVICE, or leave it and the
+## script asks adb what is attached — which is right far more often than a
+## hardcoded IP, and is the difference between this working on one bench and
+## working on anyone's.
+#DEV="${STRIDE_DEVICE:-$(adb devices | awk 'NR>1 && $2=="device" {print $1; exit}')}"
+#if [ -z "$DEV" ]; then
+#  echo "No device. Plug in over USB, or: export STRIDE_DEVICE=<ip>:5555" >&2
+#  exit 1
+#fi
+# The console's address. Only needed for install/launch operations.
+DEV="${STRIDE_DEVICE:-}"
 PKG="dev.stride.hud"
 
-export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
-export JAVA_HOME="${JAVA_HOME:-$(/usr/libexec/java_home -v 17 2>/dev/null || echo /opt/homebrew/opt/openjdk@17)}"
+#######
+#export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
+#export JAVA_HOME="${JAVA_HOME:-$(/usr/libexec/java_home -v 17 2>/dev/null || echo /opt/homebrew/opt/openjdk@17)}"
+#export PATH="$JAVA_HOME/bin:$PATH"
+#######
+
+export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
+
+if [ -z "${JAVA_HOME:-}" ]; then
+  if command -v javac >/dev/null 2>&1; then
+    JAVA_HOME="$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")"
+  else
+    echo "ERROR: JDK not found. Install JDK 17 or set JAVA_HOME." >&2
+    exit 1
+  fi
+fi
+
+export JAVA_HOME
 export PATH="$JAVA_HOME/bin:$PATH"
 
 cd "$HERE"
@@ -37,6 +55,7 @@ cd "$HERE"
 # set up. Anything else — no line, or a line pointing at a file that is not
 # there — means debug, because a treadmill you cannot install onto is worse
 # than one running a debug build.
+# Default to the 'classic' flavor (system WebView); override with STRIDE_FLAVOR=gecko
 KEYSTORE="$(sed -n 's/^stride\.keystore=//p' local.properties 2>/dev/null | head -1)"
 case "${1:-}" in
   release) VARIANT=release ;;
@@ -71,7 +90,21 @@ if [ "$VARIANT" = "debug" ]; then
   echo "    For the machine you actually walk on, set up signing and run: ./run.sh release"
 fi
 
-[ "${1:-}" = "build" ] && exit 0
+# Build-only mode: no ADB device required.
+if [ "${1:-}" = "build" ]; then
+  echo ">>> build complete (build-only mode; skipping ADB)"
+  exit 0
+fi
+
+# Device detection is only needed for install/launch.
+if [ -z "$DEV" ]; then
+  DEV="$(adb devices | awk 'NR>1 && $2=="device" {print $1; exit}')"
+fi
+
+if [ -z "$DEV" ]; then
+  echo "No device. Plug in over USB, or: export STRIDE_DEVICE=<ip>:5555" >&2
+  exit 1
+fi
 
 echo ">>> installing"
 adb connect "$DEV" >/dev/null 2>&1 || true
@@ -83,3 +116,17 @@ adb -s "$DEV" shell am start -n "$PKG/.MainActivity" >/dev/null
 echo ">>> logcat (ctrl-c to stop)"
 adb -s "$DEV" logcat -c
 adb -s "$DEV" logcat -s Stride:I
+
+############
+#[ "${1:-}" = "build" ] && exit 0
+
+#echo ">>> installing"
+#adb connect "$DEV" >/dev/null 2>&1 || true
+#adb -s "$DEV" install -r "$APK"
+
+#echo ">>> launching"
+#adb -s "$DEV" shell am start -n "$PKG/.MainActivity" >/dev/null
+
+#echo ">>> logcat (ctrl-c to stop)"
+#adb -s "$DEV" logcat -c
+#adb -s "$DEV" logcat -s Stride:I

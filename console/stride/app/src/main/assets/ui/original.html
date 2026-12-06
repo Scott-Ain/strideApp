@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=1280,height=800,initial-scale=1">
+<meta name="viewport" content="width=1920,height=1080,initial-scale=1">
+<script src="stride-res.js" data-design="native"></script>
 <title>STRIDE</title>
 <!-- Leaflet, vendored into the APK. Loaded before this page's own styles so
      that anything here overrides it rather than the other way round: the map
@@ -11,7 +12,7 @@
 <style>
 /* ---------------------------------------------------------------------------
    STRIDE HUD — "Original", the interface the treadmill is actually walked on.
-   Target viewport is exactly 1280x800 (the console panel). Everything is
+   Target viewport is exactly 1920x1080 (the console panel). Everything is
    absolutely positioned against that, so no reflow and no scrolling.
    Structure follows inspiration-UI/Nice.webp: oval track hero, speed and
    incline flanking, secondary metrics along the bottom.
@@ -61,7 +62,7 @@
 }
 *{margin:0;padding:0;box-sizing:border-box}
 html,body{
-  width:1280px;height:800px;overflow:hidden;
+  width:1920px;height:1080px;overflow:hidden;
   background:var(--bg-0);
   color:var(--ink);
   font-family:"Helvetica Neue",Arial,sans-serif;
@@ -75,8 +76,8 @@ button{-webkit-tap-highlight-color:rgba(0,0,0,0);outline:none}
 /* Depth: a soft radial lift behind the track, like the reference. */
 body::before{
   content:"";position:absolute;top:0;right:0;bottom:0;left:0;
-  /* Centred on the hero, which now sits at y=374 rather than y=264. */
-  background:radial-gradient(ellipse 900px 520px at 50% 47%,
+  /* Centred on the hero, which now sits at y=514 on the 1920x1080 panel. */
+  background:radial-gradient(ellipse 1500px 880px at 50% 47.6%,
     rgba(28,58,140,.55) 0%, rgba(10,21,51,.25) 45%, transparent 72%);
   pointer-events:none;
 }
@@ -106,7 +107,7 @@ body::before{
    Top chosen so the whole column — label through ticks, 307px of it — shares
    a centre line with the hero at y=374. Nudging only the big number into line
    instead leaves the ticks hanging past the bottom of the oval. */
-.side{position:absolute;top:220px;width:250px;text-align:center}
+.side{position:absolute;top:360px;width:250px;text-align:center}
 .side.left{left:24px}
 .side.right{right:24px}
 .side .label{
@@ -140,8 +141,8 @@ body::before{
    are alternatives for the same 732x404 hole in the middle of the screen.
    The track maths and the path's perspective constants are both written
    against that size, so move this box — never resize it — and they follow. */
-.stage,.phase,.path{position:absolute;left:274px;top:172px;width:732px;height:404px}
-.stage svg{width:732px;height:404px}
+.stage,.phase,.path{position:absolute;left:274px;top:172px;width:1372px;height:684px}
+.stage svg{width:1372px;height:684px}
 
 /* ---- centre: the route on a map, and the ground under the walk ----------
    A fourth tenant of the same hole, and the only one that is two boxes: the
@@ -154,7 +155,7 @@ body::before{
    both views on purpose: toggling the setting should move one thing, not
    rearrange the screen. */
 .rmap{
-  position:absolute;left:274px;top:172px;width:732px;height:300px;
+  position:absolute;left:274px;top:172px;width:1372px;height:524px;
   display:none;
 }
 .rmapview{
@@ -183,12 +184,14 @@ body::before{
   background:rgba(5,11,31,.78);
 }
 .rmapbtn.on{border-color:var(--accent);color:var(--accent)}
+/* The basemap button sits under the view button, same size and cornering. */
+.rmapbtn.src{top:56px}
 
 .elev{
-  position:absolute;left:274px;top:472px;width:732px;height:104px;
+  position:absolute;left:274px;top:696px;width:1372px;height:160px;
   display:none;
 }
-.ehost{position:absolute;left:0;top:0;width:732px;height:104px}
+.ehost{position:absolute;left:0;top:0;width:1372px;height:160px}
 /* Over the path rather than beside it. The path view has no 104px to give up,
    and what the strip covers there is foreground the scene can spare. */
 .elev.over{
@@ -310,7 +313,7 @@ body::before{
    Held clear of the panel edge: touches within ~15px of the bezel register
    unreliably on this digitizer, which made the old flush row feel broken. */
 .controls{
-  position:absolute;left:0;right:0;top:678px;height:88px;
+  position:absolute;left:0;right:0;top:958px;height:88px;
   display:flex;align-items:center;justify-content:space-between;
   padding:0 34px;
 }
@@ -372,7 +375,7 @@ button.pulse{animation:pulse .9s ease-out 2}
    the answer. Still below the overlays — a safety key coming out beats
    choosing a fan speed. */
 .fanmenu{
-  position:absolute;left:350px;bottom:134px;width:580px;
+  position:absolute;left:670px;bottom:134px;width:580px;
   background:rgba(10,21,51,.97);border:2px solid var(--track-line);
   border-radius:22px;padding:10px;display:none;z-index:45;
   box-shadow:0 18px 50px rgba(0,0,0,.55);
@@ -424,6 +427,9 @@ button.pulse{animation:pulse .9s ease-out 2}
   transition:background .15s,border-color .15s,transform .08s;
 }
 .pick:active,.pick.down{transform:scale(.97);background:rgba(57,224,255,.2)}
+/* Four picks, once routes are on offer as well as a session. */
+.picks.four .pick{width:236px;margin:0 9px}
+.picks.four .pick .name{font-size:23px;letter-spacing:.16em}
 .pick .glyph{font-size:66px;line-height:1}
 .pick .name{margin-top:18px;font-size:26px;letter-spacing:.22em;text-transform:uppercase}
 .pick .hint{margin-top:8px;font-size:15px;color:var(--ink-faint)}
@@ -461,7 +467,7 @@ button.pulse{animation:pulse .9s ease-out 2}
 
    Chromium 83: no `inset`, no flexbox `gap` — explicit edges and margins only. */
 .coach{
-  position:absolute;left:34px;right:34px;top:588px;height:80px;
+  position:absolute;left:34px;right:34px;top:868px;height:80px;
   background:rgba(10,21,51,.96);
   border:2px solid rgba(57,224,255,.34);
   border-left:3px solid var(--accent);
@@ -509,6 +515,13 @@ button.pulse{animation:pulse .9s ease-out 2}
 }
 .chip.on{border-color:var(--accent);color:var(--accent);background:rgba(57,224,255,.14)}
 .plans{margin-top:30px;display:flex;justify-content:center}
+/* Routes: up to a 5x4 matrix on the 1920x1080 panel. Five cards of 250px plus
+   their 11px margins is exactly 1360px, so the width is stated rather than
+   left to the widest row — wrapping needs a box to wrap inside. The shapes
+   step is untouched: it never has this class. Chromium 83, so margins rather
+   than flexbox `gap`. */
+.plans.grid{flex-wrap:wrap;width:1360px;margin-left:auto;margin-right:auto}
+.plans.grid .plan{margin-top:7px;margin-bottom:7px}
 .plan{
   position:relative;
   flex:none;width:250px;margin:0 11px;padding:22px 16px 18px;max-width:none;height:auto;
@@ -580,7 +593,7 @@ button.pulse{animation:pulse .9s ease-out 2}
    receding into the distance can, so the climb is visible before it arrives.
    Canvas rather than SVG: this repaints at 5 Hz on a 2016 MediaTek, and
    rebuilding a few dozen path nodes per frame as DOM would not hold up. */
-.path canvas{display:block;width:732px;height:404px}
+.path canvas{display:block;width:1372px;height:684px}
 .pathinfo{
   position:absolute;left:0;right:0;top:16px;text-align:center;pointer-events:none;
 }
@@ -600,6 +613,12 @@ button.pulse{animation:pulse .9s ease-out 2}
 .path.stripped .suggest{top:74px;bottom:auto}
 .suggest b{color:var(--accent-warm);font-weight:600}
 .suggest.hand b{color:var(--ink-faint)}
+/* NEXT, during a session only: skips to the plan's next step. It sits in the
+   empty band under the hero, centred under the path it advances, so it covers
+   neither flanking number nor the telemetry. */
+.nextstep{position:absolute;left:1480px;top:186px;width:160px;max-width:none;height:64px;
+  margin:0;display:none}
+.nextstep.on{display:block}
 
 /* ---- sleep -------------------------------------------------------------- */
 #sleep{background:#000;z-index:80}
@@ -607,6 +626,34 @@ button.pulse{animation:pulse .9s ease-out 2}
 #sleep .w{margin-top:26px;font-size:17px;color:#16203c;letter-spacing:.3em;text-transform:uppercase}
 /* The coach's closing line on the summary. */
 .sumcoach{margin-top:14px;max-width:820px;font-size:21px;font-weight:300;line-height:1.45;color:var(--accent);opacity:.92}
+
+/* ===== 1280x800 console =====================================================
+   Everything above is laid out for the 1920x1080 panel. On the smaller panel
+   (stride-res.js puts `res1280` on <html>) the same screens keep their shape
+   and the hero shrinks from 1372x684 to 732x404; what sits around it moves up
+   to match. The hero is a single box — see .stage — so the track maths and the
+   path's perspective constants follow it through the RZ() values in script. */
+html.res1280,html.res1280 body{width:1280px;height:800px}
+html.res1280 body::before{
+  /* Centred on the hero, which sits at y=374 on this panel. */
+  background:radial-gradient(ellipse 900px 520px at 50% 47%,
+    rgba(28,58,140,.55) 0%, rgba(10,21,51,.25) 45%, transparent 72%);
+}
+html.res1280 .side{top:220px}
+html.res1280 .stage,html.res1280 .phase,html.res1280 .path{width:732px;height:404px}
+html.res1280 .stage svg{width:732px;height:404px}
+html.res1280 .path canvas{width:732px;height:404px}
+html.res1280 .rmap{width:732px;height:300px}
+html.res1280 .elev{top:472px;width:732px;height:104px}
+html.res1280 .ehost{width:732px;height:104px}
+html.res1280 .controls{top:678px}
+html.res1280 .fanmenu{left:350px}
+html.res1280 .coach{top:588px}
+html.res1280 .plans.grid{flex-wrap:nowrap;width:auto}
+html.res1280 .plans.grid .plan{margin-top:0;margin-bottom:0}
+/* NEXT and the step warning sit in the sky of the hero, clear of the path
+   and of both flanking readouts. */
+html.res1280 .nextstep{left:890px;top:178px}
 </style>
 </head>
 <body>
@@ -629,14 +676,16 @@ button.pulse{animation:pulse .9s ease-out 2}
     <!-- step 2 — how -->
     <div class="step" id="step2">
       <div class="hello" id="whoName">Welcome</div>
-      <div class="ask">On your own, or guided?</div>
-      <div class="picks">
+      <div class="ask" id="askControl">On your own, guided, or a session?</div>
+      <div class="picks" id="picks">
         <button class="pick" id="pickCasual"><span class="glyph">🚶</span>
           <span class="name">Casual</span><span class="hint">you choose everything</span></button>
         <button class="pick" id="pickRoutes" style="display:none"><span class="glyph">🗺️</span>
           <span class="name">My routes</span><span class="hint">a walk you have already done</span></button>
         <button class="pick" id="pickGuided"><span class="glyph">⛰️</span>
           <span class="name">Guided</span><span class="hint">the hill is handled for you</span></button>
+        <button class="pick" id="pickSession"><span class="glyph">⏱️</span>
+          <span class="name">Session</span><span class="hint">intervals or progression</span></button>
       </div>
     </div>
 
@@ -709,13 +758,14 @@ button.pulse{animation:pulse .9s ease-out 2}
   </div>
 
   <div class="path" id="path">
-    <canvas id="pathCanvas" width="732" height="404"></canvas>
+    <canvas id="pathCanvas" width="1372" height="684"></canvas>
     <div class="pathinfo">
       <div class="seg" id="segName"></div>
       <div class="sub" id="segSub"></div>
     </div>
     <div class="suggest" id="suggest"></div>
   </div>
+  <button class="nextstep" id="btnNext">NEXT &rsaquo;</button>
 
   <!-- The route on a real map: the fourth tenant of the same 732x404 hole,
        and the only one that needs a network. Empty until a recorded route is
@@ -723,6 +773,7 @@ button.pulse{animation:pulse .9s ease-out 2}
   <div class="rmap" id="rmap">
     <div class="rmapview" id="rmapView"></div>
     <button class="rmapbtn" id="rmapBtn">WHOLE ROUTE</button>
+    <button class="rmapbtn src" id="rmapSrcBtn">SAT</button>
   </div>
 
   <!-- The recorded ground, end to end, with a line showing where on it you
@@ -737,7 +788,7 @@ button.pulse{animation:pulse .9s ease-out 2}
        filled in from STRIDE.track at load: one stadium, one set of numbers,
        and the head dot placed by arc-length along the very path being drawn. -->
   <div class="stage" id="stage">
-    <svg viewBox="0 0 732 404" width="732" height="404">
+    <svg viewBox="0 0 1372 684" width="1372" height="684">
       <defs>
         <linearGradient id="prog" x1="0" y1="0" x2="1" y2="0">
           <stop offset="0%"  stop-color="#5dff9b"/>
@@ -875,6 +926,7 @@ button.pulse{animation:pulse .9s ease-out 2}
 
 <script src="stride-core.js"></script>
 <script src="stride-settings.js"></script>
+<script src="stride-session.js"></script>
 <script src="vendor/leaflet.js"></script>
 <script src="stride-route.js"></script>
 <script>
@@ -921,6 +973,7 @@ function pickWalker(name){
   Stride.setWalker(name);
   // Offered only when there is something behind it.
   $('pickRoutes').style.display = myRoutes().length ? '' : 'none';
+  $('picks').classList.toggle('four', myRoutes().length > 0);
   showStep(2);
 }
 
@@ -1069,12 +1122,16 @@ function buildGuidedStep(){
   plans.innerHTML = '';
   /* Routes get the whole step or none of it, never a fifth card beside the
      four shapes: five entries push the row into the BACK button, which is what
-     the console showed the first time. They are chosen on the step before. */
+     the console showed the first time. They are chosen on the step before.
+     On the 1920x1080 panel they have a 5x4 matrix to themselves, 20 at most;
+     the grid is five wide and 1360px across, which stays clear of BACK and
+     BEGIN in the corners. */
+  plans.classList.toggle('grid', planMode === 'routes' && HI);
   if (planMode === 'routes') {
     $('durations').style.display = 'none';
     $('askHow').style.display = 'none';
     $('askShape').textContent = 'Which route?';
-    myRoutes().slice(0, 4).forEach(r => {
+    myRoutes().slice(0, RZ(20, 4)).forEach(r => {
       const b = document.createElement('button');
       b.className = 'plan route' + (r.id === chosenRoute ? ' on' : '');
       /* Looped, the card describes the walk it will actually be: twice the
@@ -1145,6 +1202,10 @@ tap($('pickCasual'), () => Stride.choose());
 tap($('pickGuided'), () => { planMode = 'shapes'; chosenRoute = null; chosenLoop = false;
                              buildGuidedStep(); showStep(3); });
 tap($('pickRoutes'), () => { planMode = 'routes'; buildGuidedStep(); showStep(3); });
+/* The shared session overlay. It starts the session itself (START calls
+   Stride.chooseSession and closes); closing it any other way lands back here. */
+tap($('pickSession'), () => StrideSession.open({ onClose: () => showStep(2) }));
+tap($('btnNext'), () => Stride.nextStep());
 tap($('btnBack'), () => showStep(Math.max(1, stepNow - 1)));
 /* Tapping the suggestion takes it. Accepting the coach's number used to
    mean holding + until you reached it. */
@@ -1156,14 +1217,67 @@ tap($('suggest'), () => { if (suggestKph > 0) Stride.setSpeed(suggestKph); });
    following. */
 tap($('rmapBtn'), () => {
   if (!routeMap) return;
+  cancelAutoFollow();            // a hand on the map settles it for this walk
   const on = routeMap.toggleFollow();
   $('rmapBtn').classList.toggle('on', on);
   $('rmapBtn').textContent = on ? 'FOLLOWING' : 'WHOLE ROUTE';
 });
 
+/* A route opens on the basemap with the whole route in frame. If nobody has
+   touched a map button thirty seconds after the route starts, the map goes
+   to FOLLOWING by itself and the follow loop begins.
+
+   It is a one-time thing, belonging to the start of a route and to nothing
+   else: it is armed by starting a route (btnBegin below), starts counting on
+   the first frame the map is actually on screen, and any press of either map
+   button disarms it for the rest of the walk. Going back to WHOLE ROUTE from
+   FOLLOWING never starts it again. */
+const AUTO_FOLLOW_MS = 30000;
+let autoFollowArmed = false, autoFollowTimer = null, mapShowing = false;
+
+function cancelAutoFollow(){
+  autoFollowArmed = false;
+  if (autoFollowTimer){ clearTimeout(autoFollowTimer); autoFollowTimer = null; }
+}
+function armAutoFollow(){
+  cancelAutoFollow();
+  autoFollowArmed = true;
+}
+/* Called from render() each frame the map is showing; only the first one
+   after arming does anything. */
+function startAutoFollow(){
+  if (!autoFollowArmed || autoFollowTimer) return;
+  autoFollowTimer = setTimeout(() => {
+    autoFollowTimer = null;
+    autoFollowArmed = false;
+    // The walk may have moved on (a cool-down, the summary) in the meantime,
+    // and the button is the truth about whether it is already following.
+    if (!routeMap || !mapShowing || $('rmapBtn').classList.contains('on')) return;
+    const on = routeMap.toggleFollow();
+    $('rmapBtn').classList.toggle('on', on);
+    $('rmapBtn').textContent = on ? 'FOLLOWING' : 'WHOLE ROUTE';
+  }, AUTO_FOLLOW_MS);
+}
+
+/* The basemap button: SAT and MAP, back and forth. SAT is always the Esri
+   imagery; MAP is whichever basemap Settings has selected. Its label names the
+   one on screen, the way the button above names the view. While following, the
+   loop owns the tiles (see FOLLOW_LOOP), and this pick is what the map returns
+   to on WHOLE ROUTE. */
+tap($('rmapSrcBtn'), () => {
+  if (!routeMap) return;
+  cancelAutoFollow();            // a hand on the map settles it for this walk
+  mapPick = mapPick === 'map' ? 'sat' : 'map';
+  const src = sourceFor(mapPick);
+  routeMap.setTiles(src.url, src.attribution);
+  syncSrcBtn();
+});
+
 tap($('btnBegin'), () => {
   // A route carries its own length, so it never takes a duration.
-  if (planMode === 'routes') { if (chosenRoute) Stride.chooseRoute(chosenRoute, chosenLoop); }
+  if (planMode === 'routes') {
+    if (chosenRoute) { armAutoFollow(); Stride.chooseRoute(chosenRoute, chosenLoop); }
+  }
   else Stride.chooseGuided(chosenShape, chosenMinutes);
 });
 /* The settings screen is shared by all five interfaces — see
@@ -1254,7 +1368,21 @@ function ticks(el, n, active){
    away along the near straight, up the far bend, back along the top. Every
    number below still comes out of this one object, so the rail the dot runs
    on and the rail that is drawn cannot drift apart. */
-const TRACK = STRIDE.track({straight:264, radius:176, cx:366, cy:202, squash:1,
+/* Which console panel: see stride-res.js. RZ(a, b) is a for the 1920x1080
+   panel and b for the 1280x800 one. Written as a pair at each place the two
+   differ, so the two layouts stay side by side rather than in two files. */
+const HI = window.STRIDE_RES ? window.STRIDE_RES.hi : true;
+const RZ = (hi, lo) => HI ? hi : lo;
+{
+  const sv = document.querySelector('.stage svg');
+  sv.setAttribute('viewBox', '0 0 ' + RZ(1372, 732) + ' ' + RZ(684, 404));
+  sv.setAttribute('width', RZ(1372, 732));
+  sv.setAttribute('height', RZ(684, 404));
+  const cv = $('pathCanvas');
+  cv.width = RZ(1372, 732);
+  cv.height = RZ(684, 404);
+}
+const TRACK = STRIDE.track({straight:RZ(540, 264), radius:RZ(300, 176), cx:RZ(686, 366), cy:RZ(342, 202), squash:1,
                             anticlockwise:true});
 
 const progress = $('progress'), tail = $('tail'), dot = $('dot');
@@ -1263,7 +1391,7 @@ tail.setAttribute('d', TRACK.pathD(0));
 
 /* Four lanes inside the rail. A stadium offset inwards keeps its straights and
    loses radius, which is exactly what keeps lanes parallel round the bends. */
-[22, 40, 58, 76].forEach(inset => {
+RZ([37, 68, 99, 129], [22, 40, 58, 76]).forEach(inset => {
   const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
   p.setAttribute('d', TRACK.pathD(inset));
   $('lanes').appendChild(p);
@@ -1274,7 +1402,7 @@ tail.setAttribute('d', TRACK.pathD(0));
   const p = TRACK.atFraction(0);
   const t = $('startTick');
   t.setAttribute('x1', p.x); t.setAttribute('y1', p.y);
-  t.setAttribute('x2', p.x + p.nx * 15); t.setAttribute('y2', p.y + p.ny * 15);
+  t.setAttribute('x2', p.x + p.nx * RZ(25, 15)); t.setAttribute('y2', p.y + p.ny * RZ(25, 15));
 })();
 
 /* --- screens ------------------------------------------------------------- */
@@ -1385,7 +1513,7 @@ setInterval(() => {
    comes from the *plan*, so an eight percent climb two minutes out is already
    visible, rising into the distance, before you reach it. */
 const pathCv = $('pathCanvas'), pctx = pathCv.getContext('2d');
-const PW = 732, PH = 404;
+const PW = RZ(1372, 732), PH = RZ(684, 404);
 
 /* The path ahead, obliquely.
 
@@ -1411,7 +1539,7 @@ const Y0_PLAIN = PH * 0.82, Y0_STRIP = PH * 0.66;
 /* Pulled in from the corner deliberately: the far end is the gap the ridges
    part around, and a vanishing point jammed against the right edge leaves no
    room for mountains on both sides of it. */
-const SPAN = 520;                        // screen length of the whole view
+const SPAN = RZ(1000, 520);                       // screen length of the whole view
 /* Shallow on purpose. At 32° the path climbed the screen steeply just by
    receding, so a flat walk looked like a hill and the two were impossible to
    tell apart — the first thing the first real walk exposed. Nearly level now,
@@ -1420,10 +1548,10 @@ const THETA = 19 * Math.PI / 180;        // how obliquely it recedes
 const CT = Math.cos(THETA), ST = Math.sin(THETA);
 const KDEPTH = 45;                       // metres to half perspective scale
 const SEE_AHEAD = 260;                   // metres of path drawn
-const LAT_SCALE = 15;                    // px per metre of lateral wander, near
-const ELEV_SCALE = 26;                   // px per metre of rise, near
+const LAT_SCALE = RZ(25, 15);                    // px per metre of lateral wander, near
+const ELEV_SCALE = RZ(44, 26);                   // px per metre of rise, near
 const HALF_W = 1.5;                      // path half-width, metres
-const WIDTH_SCALE = 15;
+const WIDTH_SCALE = RZ(25, 15);
 
 /* Distances sampled along the path: dense underfoot, sparse where a metre is
    worth a fraction of a pixel. Built once. */
@@ -1449,6 +1577,43 @@ let routeGeom = null;
    and a setting that needs a reboot is a setting nobody trusts. */
 let routeView = 'path';
 let tileUrl = '', tileAttribution = '';
+
+/* The two sources the map button switches between.
+   SAT is fixed: Esri World Imagery. `tag` is the path segment Tiles.kt resolves
+   (it must match Settings.BASEMAPS), `direct` is where a desktop browser, with
+   no interceptor, goes instead. Esri's order is {z}/{y}/{x}, not {z}/{x}/{y}.
+   MAP is whatever Settings selected: tileUrl and tileAttribution, set by
+   readRouteSettings(). */
+const SAT = {
+  tag: 'sat',
+  direct: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+  attribution: 'Tiles \u00a9 Esri'
+};
+/* Follow mode alternates these, SAT first, for as long as the map is
+   following. Zoom is the follow zoom while that phase is showing. */
+const FOLLOW_LOOP = [
+  { pick: 'sat', zoom: 18, seconds: 90 },
+  { pick: 'map', zoom: 16, seconds: 30 }
+];
+/* Which source the map shows when it is not following. */
+let mapPick = 'map';
+
+function sourceFor(pick){
+  if (pick === 'sat') {
+    return { url: standalone ? SAT.direct : 'https://tiles.stride/' + SAT.tag + '/{z}/{x}/{y}.png',
+             attribution: SAT.attribution };
+  }
+  return { url: tileUrl || undefined, attribution: tileAttribution };
+}
+function followLoopPhases(){
+  return FOLLOW_LOOP.map(p => {
+    const src = sourceFor(p.pick);
+    return { url: src.url, attribution: src.attribution, zoom: p.zoom, seconds: p.seconds };
+  });
+}
+function syncSrcBtn(){
+  $('rmapSrcBtn').textContent = mapPick.toUpperCase();
+}
 
 const PATH_EXAG = 1.5;   // the path's vertical stretch, so a 2% hill reads as one
 
@@ -1498,7 +1663,6 @@ function readRouteSettings(){
   try {
     const cfg = JSON.parse(Stride.settingsJson() || '{}');
     routeView = cfg.route_view === 'map' ? 'map' : 'path';
-    tileAttribution = cfg.map_attribution || '';
     /* The console's own tile URL is deliberately NOT used here.
        `map_tile_url` names the provider Kotlin fetches from; the page always
        asks `https://tiles.stride/...`, which Tiles.kt answers off its disk
@@ -1520,6 +1684,8 @@ function readRouteSettings(){
     tileUrl = standalone ? (cfg.map_tile_url || '')
                          : 'https://tiles.stride/' + (cfg.map_tiles_tag || 'tiles') +
                            '/{z}/{x}/{y}.png';
+    tileAttribution = cfg.map_attribution || '';
+    mapPick = 'map';   // every walk starts on the Settings basemap
   } catch (e) {
     routeView = 'path';
   }
@@ -1565,7 +1731,7 @@ function buildRouteView(){
   }
   if (!elevStrip){
     elevStrip = STRIDE_ROUTE.strip($('elevHost'), {
-      width: 732, height: 104, padTop: 16, padBottom: 18,
+      width: RZ(1372, 732), height: RZ(160, 104), padTop: 16, padBottom: 18,
       tickEvery: IMPERIAL ? 1609.344 : 1000
     });
   }
@@ -1581,6 +1747,11 @@ function buildRouteView(){
        alone: walking one route, finishing, and choosing another used to put
        the second walk's dot on the first walk's streets. */
     routeMap.setRoute(routeGeom);
+    /* Settings was just re-read, so the map takes what it says rather than
+       whatever the basemap button last left on it. */
+    routeMap.setTiles(sourceFor(mapPick).url, sourceFor(mapPick).attribution);
+    routeMap.setFollowLoop(followLoopPhases());
+    syncSrcBtn();
     routeMap.resize();
     $('rmapBtn').classList.remove('on');
     $('rmapBtn').textContent = 'WHOLE ROUTE';
@@ -1602,6 +1773,8 @@ function ensureMap(){
     colours: { ahead: '#e2564a', done: '#39e0ff' }
   });
   if (!routeMap) return;
+  routeMap.setFollowLoop(followLoopPhases());
+  syncSrcBtn();
   routeMap.setRoute(routeGeom);
   routeMap.resize();
   $('rmapBtn').classList.remove('on');
@@ -1725,13 +1898,13 @@ function pines(offset, baseY, size, spacing, colour, pts){
     const x = i * spacing - offset + hash(i + 21) * spacing * 0.5;
     if (x < -40 || x > PW + 40) continue;
     const h = size * (0.7 + hash(i + 5) * 0.6);
-    const y = baseY + hash(i + 13) * 12;
+    const y = baseY + hash(i + 13) * RZ(20, 12);
     /* Never on or under the line. A tree growing out of the path reads as a
        mistake, so anything close to it in x at a similar depth is skipped. */
     let clear = true;
     for (let k = 0; k < pts.length; k++){
-      if (Math.abs(pts[k].y - y) < 55 && Math.abs(pts[k].x - x) < 90){ clear = false; break; }
-      if (pts[k].y > y + 10 && Math.abs(pts[k].x - x) < 60){ clear = false; break; }
+      if (Math.abs(pts[k].y - y) < RZ(93, 55) && Math.abs(pts[k].x - x) < RZ(150, 90)){ clear = false; break; }
+      if (pts[k].y > y + RZ(17, 10) && Math.abs(pts[k].x - x) < RZ(100, 60)){ clear = false; break; }
     }
     if (!clear) continue;
     drawn++;
@@ -1778,9 +1951,9 @@ function drawPath(s, along){
 
   /* Background, furthest and slowest first. Kept dim: this is scenery, and the
      numbers around it are what someone is actually reading. */
-  ridge(done * 1.1, PH * 0.40, 122, 118, '#0d1836', '#121f45', null, vanishX, 210);
-  ridge(done * 2.2, PH * 0.50, 96,  92, '#111f45', '#16285a', '#1c3269', vanishX, 170);
-  pines(done * 5.5, PH * 0.60, 34, 150, 'rgba(22,40,92,.6)', pts);
+  ridge(done * 1.1, PH * 0.40, RZ(206, 122), RZ(200, 118), '#0d1836', '#121f45', null, vanishX, RZ(355, 210));
+  ridge(done * 2.2, PH * 0.50, RZ(163, 96), RZ(156, 92), '#111f45', '#16285a', '#1c3269', vanishX, RZ(288, 170));
+  pines(done * 5.5, PH * 0.60, RZ(58, 34), RZ(255, 150), 'rgba(22,40,92,.6)', pts);
 
   /* Erase the scenery back towards the canvas edges, so it dissolves into the
      page instead of ending on the hard rectangle of the canvas bounds. Done as
@@ -1832,7 +2005,7 @@ function drawPath(s, along){
      terrain spikes; see newUI.md.) A proper floor needs a pinhole camera,
      which is spike 2's job and parked. What is here works within the
      projection it has. */
-  const LIP = 11;                       // px of earth under a level path, near
+  const LIP = RZ(19, 11);                       // px of earth under a level path, near
   pctx.beginPath();
   pctx.moveTo(pts[0].x, pts[0].y);
   for (let i = 1; i < n; i++) pctx.lineTo(pts[i].x, pts[i].y);
@@ -1840,7 +2013,7 @@ function drawPath(s, along){
     pctx.lineTo(flatPts[i].x, flatPts[i].y + LIP * pts[i].p);
   }
   pctx.closePath();
-  const soil = pctx.createLinearGradient(X0, Y0 + 30, X0 + SPAN * CT, Y0 - SPAN * ST);
+  const soil = pctx.createLinearGradient(X0, Y0 + RZ(51, 30), X0 + SPAN * CT, Y0 - SPAN * ST);
   soil.addColorStop(0,    'rgba(23,42,96,.92)');
   soil.addColorStop(0.45, 'rgba(17,32,74,.62)');
   soil.addColorStop(1,    'rgba(12,24,56,0)');
@@ -2023,7 +2196,20 @@ function applyUnits(imperial){
   $('lapUnit').textContent = imperial ? 'laps · 0.25 mi' : 'laps · 400 m';
 }
 
+/* A press during a session shifts the plan rather than taking it over; this
+   is that shift, as " +0.3", or nothing while there is none. */
+/* The same, for speed, in the console's unit. */
+function offsetSpd(v, imperial){
+  if (!v || Math.abs(v) < 0.05) return '';
+  return ' ' + (v > 0 ? '+' : '−') + displaySpeed(Math.abs(v), imperial);
+}
+function offsetText(v, unit){
+  if (!v || Math.abs(v) < 0.05) return '';
+  return ' ' + (v > 0 ? '+' : '−') + Math.abs(v).toFixed(1) + unit;
+}
+
 window.render = function(s){
+  STRIDE.stepWarning(s);   // ten seconds before a session step changes
   const imperial = s.units === 'mi';
   applyUnits(imperial);
   const mode = (s.mode || 'welcome').toLowerCase();
@@ -2115,11 +2301,14 @@ window.render = function(s){
      do not. The oval counts laps instead, which is the thing a casual walk
      actually accumulates. */
   const guided = (s.segments || 0) > 0;
+  const session = s.planKind === 'session';
+  $('btnNext').classList.toggle('on', session && mode === 'running');
   /* A route walk can have either hero. The map only ever draws a route — a
      template has no coordinates — so `mapping` is the conjunction of three
      things: a walk with a plan, a plan with geometry, and a setting asking
      for it. Everything else falls back to the path, which needs nothing. */
   const mapping = !timed && guided && !!routeGeom && routeView === 'map' && !!window.L;
+  mapShowing = mapping;
   const showStrip = !timed && guided && routeStripShowing();
   $('path').style.display = (!timed && guided && !mapping) ? 'block' : 'none';
   $('rmap').style.display = mapping ? 'block' : 'none';
@@ -2179,7 +2368,7 @@ window.render = function(s){
       // container at construction, and the container was display:none until
       // three lines ago.
       ensureMap();
-      if (routeMap) routeMap.setPosition(along);
+      if (routeMap) { routeMap.setPosition(along); startAutoFollow(); }
     } else {
       drawPath(s, along);
     }
@@ -2193,15 +2382,28 @@ window.render = function(s){
     }
 
     $('segName').textContent = s.segmentLabel || '';
+    // A session also names the next step's speed: the plan will change it.
+    const nextSpd = session && s.nextSpeed > 0
+      ? ` · next ${displaySpeed(s.nextSpeed, imperial)} ${imperial ? 'mph' : 'km/h'}` : '';
     $('segSub').textContent =
       `${s.plan} · ${s.segment} of ${s.segments} · ${s.segmentLeftIsDistance
         ? distanceLeft(s.segmentLeft || 0, imperial)
-        : mmss(s.segmentLeft || 0)} left`;
+        : mmss(s.segmentLeft || 0)} left${nextSpd}`;
 
     // Suggested pace, and whether the hill is still the plan's to move.
     const el = $('suggest');
     suggestKph = s.suggestPace > 0 ? s.suggestPace : 0;
-    if (s.suggestPace > 0){
+    if (session){
+      /* The plan drives the belt, so this states the speed it is holding and
+         any nudge the walker has added on top. Nothing to tap. */
+      suggestKph = 0;
+      el.classList.remove('hand');
+      const tp = s.targetPace || 0;
+      el.innerHTML = tp > 0
+        ? `plan <b>${displaySpeed(tp, imperial)}</b> ${imperial ? 'mph' : 'km/h'}${offsetSpd(s.speedOffset, imperial)}` +
+          (offsetText(s.gradeOffset, '') ? ` · incline${offsetText(s.gradeOffset, ' %')}` : '')
+        : '';
+    } else if (s.suggestPace > 0){
       const delta = (s.suggestPace - (s.targetSpeed || 0));
       const verb = delta > 0.15 ? 'lift to' : delta < -0.15 ? 'ease to' : 'hold';
       el.innerHTML = verb === 'hold'
